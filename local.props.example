@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- 复制为 local.props 后启用；local.props 已在 .gitignore 中忽略 -->
+    <UseLocalNewLifeSource>true</UseLocalNewLifeSource>
+    <NewLifeSourceRoot>C:\X</NewLifeSourceRoot>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,35 @@
+# .NET build outputs
+[Bb]in/
+[Oo]bj/
+/Bin/
+/Bin3/
+/out/
+/Debug/
+/Release/
+*.user
+*.suo
+.vs/
+
+# Front-end dependencies and build output
+node_modules/
+**/node_modules/
+web/dist/
+NewLife.Cube.Shadcn/wwwroot/
+*.tsbuildinfo
+**/auto-imports.d.ts
+**/components.d.ts
+
+# Local development switch
+local.props
+
+# E2E test artifacts
+E2ETest/.auth/
+E2ETest/test-results/
+E2ETest/playwright-report/
+
+# Session and temporary files
+.playwright-mcp/
+.tmp/
+.tmp-*
+*.log
+pnpm-debug.log*
