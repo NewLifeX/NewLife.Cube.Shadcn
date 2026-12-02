@@ -1,0 +1,55 @@
+name: test
+
+on:
+  push:
+    branches: [ '*' ]
+  pull_request:
+    branches: [ '*' ]
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v6
+      with:
+        version: 9
+
+    - name: Setup node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: NewLife.Cube.Shadcn/web/pnpm-lock.yaml
+
+    - name: Install web dependencies
+      working-directory: NewLife.Cube.Shadcn/web
+      run: pnpm install --frozen-lockfile
+
+    # build 内部先执行 vite build 生成 auto-imports 声明，再跑 vue-tsc
+    - name: Build web
+      working-directory: NewLife.Cube.Shadcn/web
+      run: pnpm build
+
+    - name: Unit test
+      working-directory: NewLife.Cube.Shadcn/web
+      run: pnpm test:unit
+
+    - name: Setup dotNET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          8.x
+          9.x
+          10.x
+          11.x
+
+    - name: Build .NET solution
+      run: dotnet build 魔方Shadcn.slnx -c Release

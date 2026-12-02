@@ -1,0 +1,33 @@
+name: readme
+
+on:
+  push:
+    branches: [ '*' ]
+    paths:
+      - 'README*.md'
+      - 'readme-languages.json'
+      - 'sync-readme-languages.ps1'
+      - '.github/workflows/readme.yml'
+  pull_request:
+    branches: [ '*' ]
+    paths:
+      - 'README*.md'
+      - 'readme-languages.json'
+      - 'sync-readme-languages.ps1'
+      - '.github/workflows/readme.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  language-switcher:
+    name: check readme
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Check README language switcher
+      shell: pwsh
+      run: pwsh -NoProfile -File ./sync-readme-languages.ps1 -Check
