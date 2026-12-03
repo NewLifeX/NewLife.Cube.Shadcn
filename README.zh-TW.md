@@ -12,7 +12,7 @@
 
 魔方（NewLife.Cube）第三代 WebAPI 前端的 **Shadcn 面板**，獨立 NuGet 套件 + 獨立儲存庫。基於 **React 19 + Shadcn UI + Tailwind CSS 4 + Vite 6**，由後端欄位中繼資料驅動清單與表單，符合魔方面板設計規範。
 
-**目錄**：[亮點](#亮點) · [快速開始](#快速開始) · [本機開發](#本機開發) · [建置與測試](#建置與測試) · [發佈](#發佈) · [相關儲存庫](#相關儲存庫) · [生態版圖](#生態版圖) · [新生命開發團隊](#新生命開發團隊) · [授權條款](#授權條款)
+**目錄**：[亮點](#亮點) · [介面預覽](#介面預覽) · [快速開始](#快速開始) · [本機開發](#本機開發) · [建置與測試](#建置與測試) · [發佈](#發佈) · [相關儲存庫](#相關儲存庫) · [生態版圖](#生態版圖) · [新生命開發團隊](#新生命開發團隊) · [授權條款](#授權條款)
 
 ## 亮點
 
@@ -20,6 +20,30 @@
 - 欄位中繼資料驅動：清單、表單、搜尋與詳情全部由後端 `meta` 動態渲染，新增實體無需前端開發。
 - 共用 npm 核心：基於 `@newlifex/cube` 的 API、頁面邏輯、欄位對應與認證，多面板共用框架無關核心。
 - 多面板切換：魔方自動探索已引用的面板套件，透過 `SpaSkin` 設定切換。
+
+## 介面預覽
+
+<p align="center">
+  <a href="Doc/screenshots/zh-CN/workbench.png"><img src="Doc/screenshots/zh-CN/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/zh-CN/login.png"><img src="Doc/screenshots/zh-CN/login.png" width="420" alt="登入"></a><br><sub>登入 · 驗證碼 / OAuth / 多租戶</sub></td>
+    <td align="center"><a href="Doc/screenshots/zh-CN/list.png"><img src="Doc/screenshots/zh-CN/list.png" width="480" alt="列表頁"></a><br><sub>列表頁 · 搜尋 / 欄位設定 / 圖表切換</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/zh-CN/form.png"><img src="Doc/screenshots/zh-CN/form.png" width="480" alt="表單頁"></a><br><sub>表單頁 · 中繼資料驅動控制項</sub></td>
+    <td align="center"><a href="Doc/screenshots/zh-CN/user-center.png"><img src="Doc/screenshots/zh-CN/user-center.png" width="480" alt="使用者中心"></a><br><sub>使用者中心 · 資料與安全</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/zh-CN/ai-assistant.png"><img src="Doc/screenshots/zh-CN/ai-assistant.png" width="480" alt="AI 助手"></a><br><sub>AI 助手 · 串流對話與表單填寫</sub></td>
+    <td align="center"><a href="Doc/screenshots/zh-CN/dark.png"><img src="Doc/screenshots/zh-CN/dark.png" width="480" alt="暗色主題"></a><br><sub>暗色主題</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/zh-CN/mobile.png"><img src="Doc/screenshots/zh-CN/mobile.png" width="220" alt="行動裝置"></a><br><sub>行動裝置適配</sub></td>
+  </tr>
+</table>
 
 ## 快速開始
 

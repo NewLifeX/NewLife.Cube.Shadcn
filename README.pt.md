@@ -12,7 +12,7 @@
 
 O **tema Shadcn** para a interface Web API de terceira geração do Cube (NewLife.Cube), distribuído como pacote NuGet e repositório independentes. Baseado em **React 19 + Shadcn UI + Tailwind CSS 4 + Vite 6**, renderiza listas e formulários orientados por metadados e segue a especificação de design de temas do Cube.
 
-**Conteúdo**: [Destaques](#destaques) · [Início rápido](#início-rápido) · [Desenvolvimento local](#desenvolvimento-local) · [Build e testes](#build-e-testes) · [Publicação](#publicação) · [Repositórios relacionados](#repositórios-relacionados) · [Mapa do ecossistema](#mapa-do-ecossistema) · [Equipe](#equipe) · [Licença](#licença)
+**Conteúdo**: [Destaques](#destaques) · [Capturas de tela](#capturas-de-tela) · [Início rápido](#início-rápido) · [Desenvolvimento local](#desenvolvimento-local) · [Build e testes](#build-e-testes) · [Publicação](#publicação) · [Repositórios relacionados](#repositórios-relacionados) · [Mapa do ecossistema](#mapa-do-ecossistema) · [Equipe](#equipe) · [Licença](#licença)
 
 ## Destaques
 
@@ -20,6 +20,30 @@ O **tema Shadcn** para a interface Web API de terceira geração do Cube (NewLif
 - Orientado por metadados: listas, formulários, pesquisa e detalhes são renderizados a partir de `meta`; adicionar uma entidade não exige trabalho front-end.
 - Núcleo npm compartilhado: usa `@newlifex/cube` para API, lógica de páginas, mapeamento de campos e autenticação; o núcleo é compartilhado por todos os temas do Cube.
 - Troca de tema: o Cube descobre automaticamente os pacotes de tema referenciados; alterne pela configuração `SpaSkin`.
+
+## Capturas de tela
+
+<p align="center">
+  <a href="Doc/screenshots/en-US/workbench.png"><img src="Doc/screenshots/en-US/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/login.png"><img src="Doc/screenshots/en-US/login.png" width="420" alt="Login"></a><br><sub>Login · captcha / OAuth / multi-inquilino</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/list.png"><img src="Doc/screenshots/en-US/list.png" width="480" alt="Lista"></a><br><sub>Lista · busca / colunas / visão de gráfico</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/form.png"><img src="Doc/screenshots/en-US/form.png" width="480" alt="Formulário"></a><br><sub>Formulário · controles por metadados</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="Central da conta"></a><br><sub>Central da conta · perfil e segurança</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/ai-assistant.png"><img src="Doc/screenshots/en-US/ai-assistant.png" width="480" alt="Assistente de IA"></a><br><sub>Assistente de IA · chat em streaming e preenchimento de formulários</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/dark.png"><img src="Doc/screenshots/en-US/dark.png" width="480" alt="Tema escuro"></a><br><sub>Tema escuro</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/en-US/mobile.png"><img src="Doc/screenshots/en-US/mobile.png" width="220" alt="Móvel"></a><br><sub>Layout móvel</sub></td>
+  </tr>
+</table>
 
 ## Início rápido
 

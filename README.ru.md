@@ -12,7 +12,7 @@
 
 **Тема Shadcn** для фронтенда Web API третьего поколения Cube (NewLife.Cube), поставляется отдельным NuGet-пакетом и репозиторием. Построена на **React 19 + Shadcn UI + Tailwind CSS 4 + Vite 6**, отображает списки и формы на основе метаданных и соответствует спецификации дизайна тем Cube.
 
-**Содержание**: [Ключевые возможности](#ключевые-возможности) · [Быстрый старт](#быстрый-старт) · [Локальная разработка](#локальная-разработка) · [Сборка и тесты](#сборка-и-тесты) · [Публикация](#публикация) · [Связанные репозитории](#связанные-репозитории) · [Карта экосистемы](#карта-экосистемы) · [Команда](#команда) · [Лицензия](#лицензия)
+**Содержание**: [Ключевые возможности](#ключевые-возможности) · [Скриншоты](#скриншоты) · [Быстрый старт](#быстрый-старт) · [Локальная разработка](#локальная-разработка) · [Сборка и тесты](#сборка-и-тесты) · [Публикация](#публикация) · [Связанные репозитории](#связанные-репозитории) · [Карта экосистемы](#карта-экосистемы) · [Команда](#команда) · [Лицензия](#лицензия)
 
 ## Ключевые возможности
 
@@ -20,6 +20,30 @@
 - Управление метаданными: списки, формы, поиск и детали отрисовываются из `meta`; добавление сущности не требует работы над фронтендом.
 - Общее npm-ядро: `@newlifex/cube` предоставляет API, логику страниц, сопоставление полей и аутентификацию; ядро используется всеми темами Cube.
 - Переключение темы: Cube автоматически находит подключённые пакеты тем; переключение через настройку `SpaSkin`.
+
+## Скриншоты
+
+<p align="center">
+  <a href="Doc/screenshots/en-US/workbench.png"><img src="Doc/screenshots/en-US/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/login.png"><img src="Doc/screenshots/en-US/login.png" width="420" alt="Вход"></a><br><sub>Вход · капча / OAuth / мультитенантность</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/list.png"><img src="Doc/screenshots/en-US/list.png" width="480" alt="Список"></a><br><sub>Список · поиск / колонки / вид графика</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/form.png"><img src="Doc/screenshots/en-US/form.png" width="480" alt="Форма"></a><br><sub>Форма · элементы по метаданным</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="Центр аккаунта"></a><br><sub>Центр аккаунта · профиль и безопасность</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/ai-assistant.png"><img src="Doc/screenshots/en-US/ai-assistant.png" width="480" alt="AI-ассистент"></a><br><sub>AI-ассистент · потоковый чат и заполнение форм</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/dark.png"><img src="Doc/screenshots/en-US/dark.png" width="480" alt="Тёмная тема"></a><br><sub>Тёмная тема</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/en-US/mobile.png"><img src="Doc/screenshots/en-US/mobile.png" width="220" alt="Мобильная версия"></a><br><sub>Мобильная вёрстка</sub></td>
+  </tr>
+</table>
 
 ## Быстрый старт
 

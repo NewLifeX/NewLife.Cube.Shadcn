@@ -12,7 +12,7 @@
 
 Der **Shadcn-Skin** für das Web-API-Frontend der dritten Generation von Cube (NewLife.Cube), als eigenständiges NuGet-Paket und Repository. Basierend auf **React 19 + Shadcn UI + Tailwind CSS 4 + Vite 6** rendert er metadatengesteuerte Listen und Formulare und folgt der Cube-Skin-Designspezifikation.
 
-**Inhalt**: [Highlights](#highlights) · [Schnellstart](#schnellstart) · [Lokale Entwicklung](#lokale-entwicklung) · [Build und Tests](#build-und-tests) · [Veröffentlichung](#veröffentlichung) · [Verwandte Repositorys](#verwandte-repositorys) · [Ökosystem-Karte](#ökosystem-karte) · [Team](#team) · [Lizenz](#lizenz)
+**Inhalt**: [Highlights](#highlights) · [Screenshots](#screenshots) · [Schnellstart](#schnellstart) · [Lokale Entwicklung](#lokale-entwicklung) · [Build und Tests](#build-und-tests) · [Veröffentlichung](#veröffentlichung) · [Verwandte Repositorys](#verwandte-repositorys) · [Ökosystem-Karte](#ökosystem-karte) · [Team](#team) · [Lizenz](#lizenz)
 
 ## Highlights
 
@@ -20,6 +20,30 @@ Der **Shadcn-Skin** für das Web-API-Frontend der dritten Generation von Cube (N
 - Metadatengesteuert: Listen, Formulare, Suche und Details werden aus dem Backend-`meta` gerendert; neue Entitäten brauchen keine Frontend-Arbeit.
 - Gemeinsamer npm-Kern: `@newlifex/cube` liefert API, Seitenlogik, Feldzuordnung und Authentifizierung; der Kern wird von allen Cube-Skins geteilt.
 - Skin-Wechsel: Cube erkennt referenzierte Skin-Pakete automatisch; umschalten über die Einstellung `SpaSkin`.
+
+## Screenshots
+
+<p align="center">
+  <a href="Doc/screenshots/en-US/workbench.png"><img src="Doc/screenshots/en-US/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/login.png"><img src="Doc/screenshots/en-US/login.png" width="420" alt="Anmeldung"></a><br><sub>Anmeldung · Captcha / OAuth / Mandant</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/list.png"><img src="Doc/screenshots/en-US/list.png" width="480" alt="Liste"></a><br><sub>Liste · Suche / Spalten / Diagrammansicht</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/form.png"><img src="Doc/screenshots/en-US/form.png" width="480" alt="Formular"></a><br><sub>Formular · metadatengesteuerte Felder</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="Konto-Center"></a><br><sub>Konto-Center · Profil & Sicherheit</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/ai-assistant.png"><img src="Doc/screenshots/en-US/ai-assistant.png" width="480" alt="KI-Assistent"></a><br><sub>KI-Assistent · Streaming-Chat & Formularfüllung</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/dark.png"><img src="Doc/screenshots/en-US/dark.png" width="480" alt="Dunkles Theme"></a><br><sub>Dunkles Theme</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/en-US/mobile.png"><img src="Doc/screenshots/en-US/mobile.png" width="220" alt="Mobil"></a><br><sub>Mobile Ansicht</sub></td>
+  </tr>
+</table>
 
 ## Schnellstart
 

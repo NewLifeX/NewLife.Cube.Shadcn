@@ -12,7 +12,7 @@
 
 **واجهة Shadcn** لواجهة Web API للجيل الثالث من Cube (NewLife.Cube)، تُقدَّم كحزمة NuGet ومستودع مستقلين. مبنية على **React 19 + Shadcn UI + Tailwind CSS 4 + Vite 6**، وتعرض القوائم والنماذج المدفوعة بالبيانات الوصفية وتتبع مواصفة تصميم واجهات Cube.
 
-**المحتويات**: [أبرز المزايا](#أبرز-المزايا) · [بدء سريع](#بدء-سريع) · [التطوير المحلي](#التطوير-المحلي) · [البناء والاختبار](#البناء-والاختبار) · [النشر](#النشر) · [المستودعات ذات الصلة](#المستودعات-ذات-الصلة) · [خريطة المنظومة](#خريطة-المنظومة) · [الفريق](#الفريق) · [الترخيص](#الترخيص)
+**المحتويات**: [أبرز المزايا](#أبرز-المزايا) · [لقطات الشاشة](#لقطات-الشاشة) · [بدء سريع](#بدء-سريع) · [التطوير المحلي](#التطوير-المحلي) · [البناء والاختبار](#البناء-والاختبار) · [النشر](#النشر) · [المستودعات ذات الصلة](#المستودعات-ذات-الصلة) · [خريطة المنظومة](#خريطة-المنظومة) · [الفريق](#الفريق) · [الترخيص](#الترخيص)
 
 ## أبرز المزايا
 
@@ -20,6 +20,30 @@
 - مدفوع بالبيانات الوصفية: تُعرض القوائم والنماذج والبحث والتفاصيل من `meta` الخلفية؛ وإضافة كيان جديد لا تتطلب عملًا على الواجهة الأمامية.
 - نواة npm مشتركة: تستخدم `@newlifex/cube` لواجهة API ومنطق الصفحات وربط الحقول والمصادقة؛ وتُشارك النواة بين جميع واجهات Cube.
 - تبديل الواجهة: يكتشف Cube حزم الواجهات المرتبطة تلقائيًا؛ ويمكن التبديل عبر إعداد `SpaSkin`.
+
+## لقطات الشاشة
+
+<p align="center">
+  <a href="Doc/screenshots/en-US/workbench.png"><img src="Doc/screenshots/en-US/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/login.png"><img src="Doc/screenshots/en-US/login.png" width="420" alt="تسجيل الدخول"></a><br><sub>تسجيل الدخول · رمز التحقق / OAuth / تعدد المستأجرين</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/list.png"><img src="Doc/screenshots/en-US/list.png" width="480" alt="القائمة"></a><br><sub>القائمة · البحث / الأعمدة / عرض الرسم البياني</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/form.png"><img src="Doc/screenshots/en-US/form.png" width="480" alt="النموذج"></a><br><sub>النموذج · عناصر تعتمد على البيانات الوصفية</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="مركز الحساب"></a><br><sub>مركز الحساب · الملف الشخصي والأمان</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/ai-assistant.png"><img src="Doc/screenshots/en-US/ai-assistant.png" width="480" alt="مساعد AI"></a><br><sub>مساعد AI · محادثة متدفقة وملء النماذج</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/dark.png"><img src="Doc/screenshots/en-US/dark.png" width="480" alt="السمة الداكنة"></a><br><sub>السمة الداكنة</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/en-US/mobile.png"><img src="Doc/screenshots/en-US/mobile.png" width="220" alt="الجوال"></a><br><sub>تصميم الجوال</sub></td>
+  </tr>
+</table>
 
 ## بدء سريع
 

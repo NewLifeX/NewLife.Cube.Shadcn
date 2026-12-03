@@ -12,7 +12,7 @@
 
 Cube（NewLife.Cube）第3世代 WebAPI フロントエンドの **Shadcn スキン**です。独立した NuGet パッケージ兼リポジトリとして提供されます。**React 19 + Shadcn UI + Tailwind CSS 4 + Vite 6** を採用し、バックエンドのフィールドメタデータに駆動されてリストとフォームを描画します。魔方スキン設計仕様に準拠しています。
 
-**目次**：[ハイライト](#ハイライト) · [クイックスタート](#クイックスタート) · [ローカル開発](#ローカル開発) · [ビルドとテスト](#ビルドとテスト) · [リリース](#リリース) · [関連リポジトリ](#関連リポジトリ) · [エコシステムマップ](#エコシステムマップ) · [新生命開発チーム](#新生命開発チーム) · [ライセンス](#ライセンス)
+**目次**：[ハイライト](#ハイライト) · [スクリーンショット](#スクリーンショット) · [クイックスタート](#クイックスタート) · [ローカル開発](#ローカル開発) · [ビルドとテスト](#ビルドとテスト) · [リリース](#リリース) · [関連リポジトリ](#関連リポジトリ) · [エコシステムマップ](#エコシステムマップ) · [新生命開発チーム](#新生命開発チーム) · [ライセンス](#ライセンス)
 
 ## ハイライト
 
@@ -20,6 +20,30 @@ Cube（NewLife.Cube）第3世代 WebAPI フロントエンドの **Shadcn スキ
 - フィールドメタデータ駆動：リスト、フォーム、検索、詳細はバックエンドの `meta` から動的に描画され、エンティティ追加時のフロントエンド開発は不要です。
 - 共有 npm コア：`@newlifex/cube` の API、ページロジック、フィールドマッピング、認証を利用し、フレームワーク非依存のコアを全スキンで共有します。
 - スキン切り替え：Cube が参照されたスキンパッケージを自動検出し、`SpaSkin` 設定で切り替えます。
+
+## スクリーンショット
+
+<p align="center">
+  <a href="Doc/screenshots/en-US/workbench.png"><img src="Doc/screenshots/en-US/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/login.png"><img src="Doc/screenshots/en-US/login.png" width="420" alt="ログイン"></a><br><sub>ログイン · 認証コード / OAuth / マルチテナント</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/list.png"><img src="Doc/screenshots/en-US/list.png" width="480" alt="一覧"></a><br><sub>一覧 · 検索 / 列設定 / グラフ表示</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/form.png"><img src="Doc/screenshots/en-US/form.png" width="480" alt="フォーム"></a><br><sub>フォーム · メタデータ駆動コントロール</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="アカウントセンター"></a><br><sub>アカウントセンター · プロフィールとセキュリティ</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/ai-assistant.png"><img src="Doc/screenshots/en-US/ai-assistant.png" width="480" alt="AI アシスタント"></a><br><sub>AI アシスタント · ストリーミング対話とフォーム入力</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/dark.png"><img src="Doc/screenshots/en-US/dark.png" width="480" alt="ダークテーマ"></a><br><sub>ダークテーマ</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/en-US/mobile.png"><img src="Doc/screenshots/en-US/mobile.png" width="220" alt="モバイル"></a><br><sub>モバイル対応</sub></td>
+  </tr>
+</table>
 
 ## クイックスタート
 

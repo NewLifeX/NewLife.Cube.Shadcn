@@ -12,7 +12,7 @@
 
 Cube(NewLife.Cube) 3세대 Web API 프론트엔드용 **Shadcn 스킨**으로, 독립 NuGet 패키지와 저장소로 제공됩니다. **React 19 + Shadcn UI + Tailwind CSS 4 + Vite 6** 기반이며 백엔드 필드 메타데이터로 목록과 폼을 렌더링하고 Cube 스킨 디자인 사양을 따릅니다.
 
-**목차**: [주요 기능](#주요-기능) · [빠른 시작](#빠른-시작) · [로컬 개발](#로컬-개발) · [빌드 및 테스트](#빌드-및-테스트) · [릴리스](#릴리스) · [관련 저장소](#관련-저장소) · [생태계 지도](#생태계-지도) · [뉴라이프 개발팀](#뉴라이프-개발팀) · [라이선스](#라이선스)
+**목차**: [주요 기능](#주요-기능) · [스크린샷](#스크린샷) · [빠른 시작](#빠른-시작) · [로컬 개발](#로컬-개발) · [빌드 및 테스트](#빌드-및-테스트) · [릴리스](#릴리스) · [관련 저장소](#관련-저장소) · [생태계 지도](#생태계-지도) · [뉴라이프 개발팀](#뉴라이프-개발팀) · [라이선스](#라이선스)
 
 ## 주요 기능
 
@@ -20,6 +20,30 @@ Cube(NewLife.Cube) 3세대 Web API 프론트엔드용 **Shadcn 스킨**으로, �
 - 메타데이터 기반: 목록, 폼, 검색, 상세가 백엔드 `meta`에서 동적으로 렌더링되며 엔티티 추가 시 프론트엔드 작업이 필요 없습니다.
 - 공유 npm 코어: `@newlifex/cube`의 API, 페이지 로직, 필드 매핑, 인증을 사용하며 프레임워크 비종속 코어를 모든 Cube 스킨이 공유합니다.
 - 스킨 전환: Cube가 참조된 스킨 패키지를 자동 검색하며 `SpaSkin` 설정으로 전환합니다.
+
+## 스크린샷
+
+<p align="center">
+  <a href="Doc/screenshots/en-US/workbench.png"><img src="Doc/screenshots/en-US/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/login.png"><img src="Doc/screenshots/en-US/login.png" width="420" alt="로그인"></a><br><sub>로그인 · 캡차 / OAuth / 멀티테넌트</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/list.png"><img src="Doc/screenshots/en-US/list.png" width="480" alt="목록"></a><br><sub>목록 · 검색 / 열 설정 / 차트 보기</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/form.png"><img src="Doc/screenshots/en-US/form.png" width="480" alt="폼"></a><br><sub>폼 · 메타데이터 기반 컨트롤</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/user-center.png"><img src="Doc/screenshots/en-US/user-center.png" width="480" alt="계정 센터"></a><br><sub>계정 센터 · 프로필 및 보안</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/en-US/ai-assistant.png"><img src="Doc/screenshots/en-US/ai-assistant.png" width="480" alt="AI 어시스턴트"></a><br><sub>AI 어시스턴트 · 스트리밍 대화와 폼 채우기</sub></td>
+    <td align="center"><a href="Doc/screenshots/en-US/dark.png"><img src="Doc/screenshots/en-US/dark.png" width="480" alt="다크 테마"></a><br><sub>다크 테마</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/en-US/mobile.png"><img src="Doc/screenshots/en-US/mobile.png" width="220" alt="모바일"></a><br><sub>모바일 레이아웃</sub></td>
+  </tr>
+</table>
 
 ## 빠른 시작
 

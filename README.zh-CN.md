@@ -12,7 +12,7 @@
 
 魔方（NewLife.Cube）第三代 WebAPI 前端的 **Shadcn 皮肤**，独立 NuGet 包 + 独立仓库。基于 **React 19 + Shadcn UI + Tailwind CSS 4 + Vite 6**，由后端字段元数据驱动列表与表单，符合魔方皮肤设计规范。
 
-**目录**：[亮点](#亮点) · [文档索引](#文档索引) · [快速开始](#快速开始) · [本地开发](#本地开发) · [构建与测试](#构建与测试) · [发布](#发布) · [相关仓库](#相关仓库) · [生态版图](#生态版图) · [新生命开发团队](#新生命开发团队) · [许可证](#许可证)
+**目录**：[亮点](#亮点) · [界面预览](#界面预览) · [文档索引](#文档索引) · [快速开始](#快速开始) · [本地开发](#本地开发) · [构建与测试](#构建与测试) · [发布](#发布) · [相关仓库](#相关仓库) · [生态版图](#生态版图) · [新生命开发团队](#新生命开发团队) · [许可证](#许可证)
 
 ## 亮点
 
@@ -22,6 +22,30 @@
 - 多皮肤切换：魔方自动发现已引用的皮肤包，通过 `SpaSkin` 设置切换。
 - 功能对齐 Cube.Vue / Cube.React：登录（验证码、MFA、租户、OAuth）、注册、找回密码、账号激活、工作台、账号中心（资料/安全）、树形表格、列设置、导入导出、开发操作、菜单搜索、多标签页、主题与界面语言。
 - 双层测试：Vitest 覆盖工具模块，Playwright 覆盖登录、导航、实体 CRUD、配置页、权限、账号中心与列表增强。
+
+## 界面预览
+
+<p align="center">
+  <a href="Doc/screenshots/zh-CN/workbench.png"><img src="Doc/screenshots/zh-CN/workbench.png" width="900" alt="Workbench"></a>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/zh-CN/login.png"><img src="Doc/screenshots/zh-CN/login.png" width="420" alt="登录"></a><br><sub>登录 · 验证码 / OAuth / 多租户</sub></td>
+    <td align="center"><a href="Doc/screenshots/zh-CN/list.png"><img src="Doc/screenshots/zh-CN/list.png" width="480" alt="列表页"></a><br><sub>列表页 · 搜索 / 列设置 / 图表切换</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/zh-CN/form.png"><img src="Doc/screenshots/zh-CN/form.png" width="480" alt="表单页"></a><br><sub>表单页 · 元数据驱动控件</sub></td>
+    <td align="center"><a href="Doc/screenshots/zh-CN/user-center.png"><img src="Doc/screenshots/zh-CN/user-center.png" width="480" alt="用户中心"></a><br><sub>用户中心 · 资料与安全</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="Doc/screenshots/zh-CN/ai-assistant.png"><img src="Doc/screenshots/zh-CN/ai-assistant.png" width="480" alt="AI 助手"></a><br><sub>AI 助手 · 流式对话与表单填充</sub></td>
+    <td align="center"><a href="Doc/screenshots/zh-CN/dark.png"><img src="Doc/screenshots/zh-CN/dark.png" width="480" alt="暗色主题"></a><br><sub>暗色主题</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="Doc/screenshots/zh-CN/mobile.png"><img src="Doc/screenshots/zh-CN/mobile.png" width="220" alt="移动端"></a><br><sub>移动端适配</sub></td>
+  </tr>
+</table>
 
 ## 文档索引
 
