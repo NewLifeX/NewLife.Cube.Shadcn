@@ -18,9 +18,7 @@ import {
   type WorkbenchWidgetView,
 } from '@newlifex/cube';
 import api from '@/api';
-
-/** 个人信息卡行标签，顺序与共享视图模型一致 */
-const PROFILE_LABELS = ['登录次数', '最后登录', '登录地址', '注册时间'];
+import { useT } from '@/stores/app';
 
 /** KPI 语义色 → Tailwind 边框类 */
 const KPI_BORDER: Record<string, string> = {
@@ -42,11 +40,12 @@ function greetingOf(hour: number): string {
 }
 
 function MonitorCardBody({ points }: { points: MonitorPoint[] }) {
+  const t = useT();
   const chart = useMemo(() => buildMonitorChart(points, 320, 120), [points]);
   const latest = points[points.length - 1];
 
   if (!points.length) {
-    return <p className="text-sm text-muted-foreground">正在采集监控数据…</p>;
+    return <p className="text-sm text-muted-foreground">{t('正在采集监控数据…')}</p>;
   }
 
   return (
@@ -70,6 +69,7 @@ function MonitorCardBody({ points }: { points: MonitorPoint[] }) {
 
 export default function Home() {
   const navigate = useNavigate();
+  const t = useT();
   const loader = useMemo(() => createWorkbenchLoader(api), []);
   const layoutLoader = useMemo(() => createWidgetLayoutLoader(api), []);
   const [raw, setRaw] = useState<WorkbenchData | null>(null);
@@ -118,7 +118,7 @@ export default function Home() {
 
   const startLayoutEdit = () => {
     setLayoutEditing(true);
-    setLayoutTip('拖动卡片调整顺序，点击隐藏按钮可隐藏卡片');
+    setLayoutTip(t('拖动卡片调整顺序，点击隐藏按钮可隐藏卡片'));
   };
 
   const cancelLayoutEdit = () => {
@@ -157,8 +157,8 @@ export default function Home() {
       const map = buildWidgetLayout(visibleWidgets, hiddenWidgets);
       if (await layoutLoader.save(map)) {
         setLayout(map);
-        setLayoutTip('布局已保存');
-      } else setLayoutTip('布局保存失败');
+        setLayoutTip(t('布局已保存'));
+      } else setLayoutTip(t('布局保存失败'));
     } finally {
       setSavingLayout(false);
     }
@@ -169,9 +169,9 @@ export default function Home() {
     try {
       if (await layoutLoader.reset()) {
         setLayout({});
-        setLayoutTip('布局已重置');
+        setLayoutTip(t('布局已重置'));
         applyLayout({});
-      } else setLayoutTip('布局重置失败');
+      } else setLayoutTip(t('布局重置失败'));
     } finally {
       setSavingLayout(false);
     }
@@ -220,15 +220,15 @@ export default function Home() {
   });
 
   if (loading && !view) {
-    return <p className="py-12 text-center text-sm text-muted-foreground">正在加载工作台…</p>;
+    return <p className="py-12 text-center text-sm text-muted-foreground">{t('正在加载工作台…')}</p>;
   }
 
   if (error && !view) {
     return (
       <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-sm">
-        <p className="font-medium text-destructive">工作台加载失败：{error}</p>
+        <p className="font-medium text-destructive">{t('工作台加载失败')}：{error}</p>
         <Button className="mt-3" variant="outline" onClick={() => void load()}>
-          重试
+          {t('重试')}
         </Button>
       </div>
     );
@@ -249,15 +249,15 @@ export default function Home() {
         <div className="flex gap-2">
           {layoutEditing ? (
             <>
-              <Button variant="outline" disabled={savingLayout} onClick={() => void saveLayoutChanges()}>保存</Button>
-              <Button variant="outline" disabled={savingLayout} onClick={() => void resetLayoutChanges()}>重置</Button>
-              <Button variant="ghost" onClick={cancelLayoutEdit}>完成</Button>
+              <Button variant="outline" disabled={savingLayout} onClick={() => void saveLayoutChanges()}>{t('保存')}</Button>
+              <Button variant="outline" disabled={savingLayout} onClick={() => void resetLayoutChanges()}>{t('重置')}</Button>
+              <Button variant="ghost" onClick={cancelLayoutEdit}>{t('完成')}</Button>
             </>
           ) : (
-            <Button variant="outline" onClick={startLayoutEdit}>编辑布局</Button>
+            <Button variant="outline" onClick={startLayoutEdit}>{t('编辑布局')}</Button>
           )}
           <Button variant="outline" disabled={loading} onClick={() => void load()}>
-            刷新
+            {t('刷新')}
           </Button>
         </div>
       </div>
@@ -268,7 +268,7 @@ export default function Home() {
 
       {layoutEditing && hiddenWidgets.length ? (
         <div className="mb-4">
-          <p className="mb-2 text-sm text-muted-foreground">已隐藏的卡片</p>
+          <p className="mb-2 text-sm text-muted-foreground">{t('已隐藏的卡片')}</p>
           <div className="flex flex-wrap gap-2">
             {hiddenWidgets.map((widget) => (
               <button
@@ -277,7 +277,7 @@ export default function Home() {
                 className="rounded-full border px-3 py-1 text-sm hover:bg-muted"
                 onClick={() => restoreWidget(widget.name)}
               >
-                {widget.title}（点击恢复）
+                {widget.title}（{t('点击恢复')}）
               </button>
             ))}
           </div>
@@ -322,7 +322,7 @@ export default function Home() {
               <div className="mb-3 flex items-center gap-2">
                 <h2 className="text-base font-semibold">{widget.title}</h2>
                 {layoutEditing ? (
-                  <button type="button" className="ml-auto text-sm underline" onClick={() => hideWidget(widget.name)}>隐藏</button>
+                  <button type="button" className="ml-auto text-sm underline" onClick={() => hideWidget(widget.name)}>{t('隐藏')}</button>
                 ) : null}
               </div>
               <WidgetContent widget={widget} monitorPoints={monitorPoints} onNavigate={(url) => navigate(url)} />
@@ -332,7 +332,7 @@ export default function Home() {
       ) : null}
 
       {view && !view.hasContent ? (
-        <p className="py-16 text-center text-sm text-muted-foreground">暂无工作台数据</p>
+        <p className="py-16 text-center text-sm text-muted-foreground">{t('暂无工作台数据')}</p>
       ) : null}
     </div>
   );
@@ -347,6 +347,9 @@ function WidgetContent({
   monitorPoints: MonitorPoint[];
   onNavigate: (url: string) => void;
 }) {
+  const t = useT();
+  const profileLabels = [t('登录次数'), t('最后登录'), t('登录地址'), t('注册时间')];
+
   if (widget.kind === 'monitor') return <MonitorCardBody points={monitorPoints} />;
 
   if (widget.kind === 'profile' && widget.profile) {
@@ -360,7 +363,7 @@ function WidgetContent({
             <p className="font-medium">{widget.profile.displayName}</p>
             <div className="mt-1 flex flex-wrap gap-1">
               <Badge variant={widget.profile.online ? 'default' : 'secondary'}>
-                {widget.profile.online ? '在线' : '离线'}
+                {widget.profile.online ? t('在线') : t('离线')}
               </Badge>
               {widget.profile.roles.map((role) => (
                 <Badge key={role} variant="outline">
@@ -373,7 +376,7 @@ function WidgetContent({
         <div className="grid grid-cols-2 gap-2 text-sm">
           {widget.profile.rows.map((row, index) => (
             <div key={row.key}>
-              <p className="text-xs text-muted-foreground">{PROFILE_LABELS[index] || row.key}</p>
+              <p className="text-xs text-muted-foreground">{profileLabels[index] || row.key}</p>
               <p>{row.text}</p>
             </div>
           ))}
@@ -383,7 +386,7 @@ function WidgetContent({
   }
 
   if (widget.kind === 'quickLinks') {
-    if (!widget.links?.length) return <p className="text-sm text-muted-foreground">暂无快捷入口</p>;
+    if (!widget.links?.length) return <p className="text-sm text-muted-foreground">{t('暂无快捷入口')}</p>;
     return (
       <div className="flex flex-wrap gap-2">
         {widget.links.map((link) => (
@@ -397,8 +400,8 @@ function WidgetContent({
 
   if (widget.kind === 'loginLog') {
     const sections = [
-      { title: '最近登录', items: widget.logins ?? [], empty: '暂无登录记录' },
-      { title: '在线用户', items: widget.onlines ?? [], empty: '暂无在线用户' },
+      { title: t('最近登录'), items: widget.logins ?? [], empty: t('暂无登录记录') },
+      { title: t('在线用户'), items: widget.onlines ?? [], empty: t('暂无在线用户') },
     ];
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -448,6 +451,6 @@ function WidgetContent({
 
   if (widget.kind === 'text') return <p className="text-sm">{widget.text}</p>;
 
-  return <p className="text-sm text-muted-foreground">暂无数据</p>;
+  return <p className="text-sm text-muted-foreground">{t('暂无数据')}</p>;
 }
 
