@@ -1,21 +1,61 @@
-import { useState, useEffect, type FormEvent } from 'react';
+/**
+ * 登录页
+ *
+ * 覆盖：密码登录（RSA Challenge 加密，由 AuthLogic 处理）、图片验证码、记住登录、
+ * 短信/邮箱验证码登录、MFA 二步验证、OAuth 第三方登录、多租户参数、
+ * 注册/忘记密码入口、未激活账号重发激活。
+ */
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { KeyRound, ShieldCheck } from 'lucide-react';
+import { ApiError, type LoginConfig, type LoginResult, type SiteConfig } from '@newlifex/cube';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import CaptchaField, { useCaptcha } from '@/components/CaptchaField';
 import { useUserStore } from '@/stores/user';
+import { useAppStore, useT } from '@/stores/app';
+import { extractCaptcha, extractMfaToken } from '@/lib/sse';
+import { toast } from '@/lib/toast';
 import api from '@/api';
-import type { LoginConfig, SiteConfig } from '@newlifex/cube';
+
+type Tab = 'password' | 'sms' | 'email';
+
+interface AuthErrorState {
+  message: string;
+  mfaToken: string;
+  captcha: { captchaId: string; image: string } | null;
+  notActivated: boolean;
+}
+
+/** 解析登录异常：MFA、风控验证码、账号未激活 */
+function parseAuthError(error: unknown): AuthErrorState {
+  const message = (error as Error)?.message ?? '登录失败';
+  const response = error instanceof ApiError ? error.response : undefined;
+  return {
+    message,
+    mfaToken: extractMfaToken(message, response),
+    captcha: extractCaptcha(response),
+    notActivated: /未激活|not activated/i.test(message),
+  };
+}
 
 export default function Login() {
   const navigate = useNavigate();
+  const t = useT();
   const [params] = useSearchParams();
-  const { login } = useUserStore();
+  const login = useUserStore((s) => s.login);
+  const loginByCode = useUserStore((s) => s.loginByCode);
+  const setSite = useAppStore((s) => s.setSite);
   // 登录链接可用 ?tenant={id|code|name} 指定租户，透传给站点配置与登录能力接口
   const tenant = params.get('tenant') ?? params.get('tenantCode') ?? params.get('code') ?? undefined;
+  const redirect = params.get('redirect') ?? params.get('r') ?? '/';
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [smsUsername, setSmsUsername] = useState('');
   const [smsCode, setSmsCode] = useState('');
   const [mailUsername, setMailUsername] = useState('');
@@ -28,76 +68,172 @@ export default function Login() {
   const [error, setError] = useState('');
   const [config, setConfig] = useState<LoginConfig | null>(null);
   const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
-  const [activeTab, setActiveTab] = useState('password');
+  const [activeTab, setActiveTab] = useState<Tab>('password');
+  const [captchaCode, setCaptchaCode] = useState('');
+  const [mfaToken, setMfaToken] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaLoading, setMfaLoading] = useState(false);
+  const [notActivated, setNotActivated] = useState(false);
+  const [activateChannel, setActivateChannel] = useState<'Mail' | 'Sms'>('Mail');
+  const [activateAccount, setActivateAccount] = useState('');
+  const [activating, setActivating] = useState(false);
+
+  const captcha = useCaptcha();
+  const captchaRequired = config?.login?.captcha === true || !!captcha.captcha;
 
   useEffect(() => {
     api.user.getLoginConfig(tenant)
-      .then((configRes) => {
-        setConfig(configRes.data);
-        if (configRes.data?.login?.password === false) {
-          if (configRes.data.login.sms) setActiveTab('sms');
-          else if (configRes.data.login.mail) setActiveTab('email');
+      .then((res) => {
+        setConfig(res.data);
+        if (res.data?.login?.password === false) {
+          if (res.data.login.sms) setActiveTab('sms');
+          else if (res.data.login.mail) setActiveTab('email');
         }
+        if (res.data?.login?.captcha) void captcha.refresh();
       })
       .catch(() => {});
     // 品牌、版权、备案等站点信息由匿名接口提供，失败时回退内置默认
-    api.site.getSite(tenant).then((res) => setSiteConfig(res.data)).catch(() => {});
+    api.site.getSite(tenant).then((res) => {
+      setSiteConfig(res.data);
+      if (res.data) setSite(res.data);
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenant]);
 
-  const startCountdown = (type: 'sms' | 'mail') => {
-    const setter = type === 'sms' ? setSmsCountdown : setMailCountdown;
-    setter(60);
-    const timer = setInterval(() => {
-      setter((v) => {
-        if (v <= 1) { clearInterval(timer); return 0; }
-        return v - 1;
-      });
-    }, 1000);
-  };
+  useEffect(() => {
+    if (smsCountdown <= 0) return;
+    const timer = setInterval(() => setSmsCountdown((v) => (v <= 1 ? 0 : v - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [smsCountdown]);
 
-  const handleSendCode = async (channel: 'Sms' | 'Mail') => {
-    const name = channel === 'Sms' ? smsUsername : mailUsername;
-    if (!name) { setError(channel === 'Sms' ? '请输入手机号' : '请输入邮箱地址'); return; }
-    setError('');
-    try {
-      await api.user.sendCode({ channel, username: name, action: 'login' });
-      startCountdown(channel === 'Sms' ? 'sms' : 'mail');
-    } catch (err: any) {
-      setError(err?.message ?? '发送失败');
+  useEffect(() => {
+    if (mailCountdown <= 0) return;
+    const timer = setInterval(() => setMailCountdown((v) => (v <= 1 ? 0 : v - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [mailCountdown]);
+
+  const applyAuthError = useCallback((err: unknown) => {
+    const parsed = parseAuthError(err);
+    setError(parsed.message);
+    setNotActivated(parsed.notActivated);
+    if (parsed.mfaToken) {
+      setMfaToken(parsed.mfaToken);
+      setMfaCode('');
     }
-  };
+    if (parsed.captcha) {
+      captcha.setCaptcha(parsed.captcha);
+      setCaptchaCode('');
+    }
+  }, [captcha]);
+
+  /** 登录成功后的跳转（含待激活提示） */
+  const finishLogin = useCallback(
+    (result: LoginResult | undefined) => {
+      if (result?.pendingActivation) {
+        setNotActivated(true);
+        setActivateAccount(username || smsUsername || mailUsername);
+        setError(result.channels?.length ? `账号尚未激活，请先完成 ${result.channels.join('/')} 验证` : '账号尚未激活，请先完成邮箱/手机验证');
+        return;
+      }
+      if (result?.accessToken) {
+        navigate(redirect, { replace: true });
+      }
+    },
+    [navigate, redirect, username, smsUsername, mailUsername],
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!username || !password) { setError('请输入用户名和密码'); return; }
+    if (captchaRequired && !captchaCode) { setError('请输入图片验证码'); return; }
     setLoading(true);
     setError('');
+    setNotActivated(false);
     try {
-      await login(username, password);
-      navigate(params.get('redirect') ?? '/', { replace: true });
-    } catch (err: any) {
-      setError(err?.message ?? '登录失败');
+      const res = await login(username, password, {
+        captchaId: captcha.captcha?.captchaId,
+        captchaCode,
+        remember,
+      });
+      finishLogin(res.data);
+    } catch (err) {
+      applyAuthError(err);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCodeLogin = async (loginCategory: 'mobile' | 'mail') => {
-    const name = loginCategory === 'mobile' ? smsUsername : mailUsername;
-    const code = loginCategory === 'mobile' ? smsCode : mailCode;
-    const setLoad = loginCategory === 'mobile' ? setCodeLoading : setMailLoading;
-    if (!name) { setError(loginCategory === 'mobile' ? '请输入手机号' : '请输入邮箱地址'); return; }
-    if (!code) { setError('请输入验证码'); return; }
-    setLoad(true);
+  const handleMfaVerify = async () => {
+    if (!mfaCode) { setError('请输入验证码'); return; }
+    setMfaLoading(true);
     setError('');
     try {
-      const res = await api.user.login({ username: name, password: code, category: loginCategory });
-      if (res.data?.accessToken) api.tokenManager.setToken(res.data.accessToken);
-      navigate(params.get('redirect') ?? '/', { replace: true });
-    } catch (err: any) {
-      setError(err?.message ?? '登录失败');
+      const res = await api.user.mfaVerify({ mfaToken, code: mfaCode });
+      if (res.data?.accessToken) {
+        api.tokenManager.setToken(res.data.accessToken, res.data.expireIn);
+        setMfaToken('');
+        navigate(redirect, { replace: true });
+      }
+    } catch (err) {
+      setError((err as Error)?.message || '验证码错误，请重试');
     } finally {
-      setLoad(false);
+      setMfaLoading(false);
+    }
+  };
+
+  const startCountdown = (channel: 'sms' | 'mail') => {
+    (channel === 'sms' ? setSmsCountdown : setMailCountdown)(60);
+  };
+
+  const handleSendCode = async (channel: 'Sms' | 'Mail') => {
+    const name = channel === 'Sms' ? smsUsername : mailUsername;
+    if (!name) { setError(channel === 'Sms' ? '请输入手机号' : '请输入邮箱地址'); return; }
+    if (config?.login?.sendCode && !captcha.captcha) void captcha.refresh();
+    setError('');
+    try {
+      await api.user.sendCode({
+        channel,
+        username: name,
+        action: 'login',
+        captchaId: captcha.captcha?.captchaId,
+        captchaCode,
+      });
+      startCountdown(channel === 'Sms' ? 'sms' : 'mail');
+      toast.success(t('已向 {0} 发送验证码', name));
+    } catch (err) {
+      applyAuthError(err);
+    }
+  };
+
+  const handleCodeLogin = async (category: 'mobile' | 'mail') => {
+    const name = category === 'mobile' ? smsUsername : mailUsername;
+    const code = category === 'mobile' ? smsCode : mailCode;
+    if (!name) { setError(category === 'mobile' ? '请输入手机号' : '请输入邮箱地址'); return; }
+    if (!code) { setError('请输入验证码'); return; }
+    (category === 'mobile' ? setCodeLoading : setMailLoading)(true);
+    setError('');
+    setNotActivated(false);
+    try {
+      const res = await loginByCode(name, code, category === 'mobile' ? 'mobile' : 'mail');
+      finishLogin(res.data);
+    } catch (err) {
+      applyAuthError(err);
+    } finally {
+      (category === 'mobile' ? setCodeLoading : setMailLoading)(false);
+    }
+  };
+
+  const handleResendActivation = async () => {
+    const account = activateAccount || username;
+    if (!account) { setError('请输入手机号或邮箱'); return; }
+    setActivating(true);
+    try {
+      const res = await api.user.sendActivateCode(activateChannel, account);
+      toast.success(t('已向 {0} 发送验证码', res.data?.target ?? account));
+    } catch (err) {
+      setError((err as Error)?.message || '发送失败');
+    } finally {
+      setActivating(false);
     }
   };
 
@@ -107,119 +243,166 @@ export default function Login() {
   const showMail = !!config?.login?.mail;
   const oauthProviders = config?.oauth ?? [];
   const allowRegister = config?.register?.enabled === true;
-  /** 是否展示「忘记密码」入口：重置密码依赖短信/邮件通道，两个通道都关时无意义 */
   const forgotEnabled = config?.login?.sms === true || config?.login?.mail === true;
+  const hasTabs = useMemo(
+    () => (showPassword ? 1 : 0) + (showSms ? 1 : 0) + (showMail ? 1 : 0) > 1,
+    [showPassword, showSms, showMail],
+  );
 
-  const hasTabs = (showPassword ? 1 : 0) + (showSms ? 1 : 0) + (showMail ? 1 : 0) > 1;
+  const goOAuth = (provider: string) => {
+    window.location.href = `/Sso/Login/${provider}?r=${encodeURIComponent(redirect)}`;
+  };
+
+  const errorBox = error ? (
+    <div className="mb-4 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive" data-testid="login-error">
+      {error}
+    </div>
+  ) : null;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-500 to-purple-600 p-4">
       <div className="w-full max-w-sm rounded-lg border bg-card p-8 shadow-xl">
-        {/* Logo + 标题 */}
         <div className="mb-6 text-center">
           {logoSrc && <img src={logoSrc} alt="logo" className="mx-auto mb-2 h-16 w-16 rounded-full object-contain" />}
           <h1 className="text-2xl font-bold text-card-foreground">{siteConfig?.name ?? '魔方管理平台'}</h1>
           {siteConfig?.loginTip && <p className="mt-1 text-sm text-muted-foreground">{siteConfig.loginTip}</p>}
         </div>
 
-        {error && (
-          <div className="mb-4 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
+        {errorBox}
 
         {hasTabs ? (
           <div>
-            {/* Tab 导航栏 */}
-            <div className="flex rounded-lg bg-muted p-1 mb-4">
+            <div className="mb-4 flex rounded-lg bg-muted p-1">
               {showPassword && (
                 <button type="button"
-                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${activeTab === 'password' ? 'bg-background shadow text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => setActiveTab('password')}>密码登录</button>
+                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${activeTab === 'password' ? 'bg-background text-foreground shadow' : 'text-muted-foreground hover:text-foreground'}`}
+                  onClick={() => setActiveTab('password')}>{t('密码登录')}</button>
               )}
               {showSms && (
                 <button type="button"
-                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${activeTab === 'sms' ? 'bg-background shadow text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => setActiveTab('sms')}>手机验证码</button>
+                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${activeTab === 'sms' ? 'bg-background text-foreground shadow' : 'text-muted-foreground hover:text-foreground'}`}
+                  onClick={() => setActiveTab('sms')}>{t('手机验证码')}</button>
               )}
               {showMail && (
                 <button type="button"
-                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${activeTab === 'email' ? 'bg-background shadow text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-                  onClick={() => setActiveTab('email')}>邮箱验证码</button>
+                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${activeTab === 'email' ? 'bg-background text-foreground shadow' : 'text-muted-foreground hover:text-foreground'}`}
+                  onClick={() => setActiveTab('email')}>{t('邮箱验证码')}</button>
               )}
             </div>
 
-            {/* 密码登录 */}
             {activeTab === 'password' && showPassword && (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4" data-testid="login-form">
                 <div className="space-y-2">
-                  <Label htmlFor="username">用户名</Label>
-                  <Input id="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} placeholder="请输入用户名" />
+                  <Label htmlFor="username">{t('用户名')}</Label>
+                  <Input id="username" name="username" autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t('请输入用户名')} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="password">密码</Label>
-                  <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="请输入密码" />
+                  <Label htmlFor="password">{t('密码')}</Label>
+                  <Input id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('请输入密码')} />
                 </div>
-                <Button type="submit" className="w-full" disabled={loading}>{loading ? '登录中...' : '登 录'}</Button>
+                {captchaRequired && (
+                  <CaptchaField
+                    captcha={captcha.captcha}
+                    value={captchaCode}
+                    onChange={setCaptchaCode}
+                    onRefresh={() => { void captcha.refresh(); setCaptchaCode(''); }}
+                  />
+                )}
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                  <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
+                  {t('记住我')}
+                </label>
+                <Button type="submit" className="w-full" disabled={loading} data-testid="login-submit">
+                  {loading ? t('登录中...') : t('登 录')}
+                </Button>
               </form>
             )}
 
-            {/* 手机验证码 */}
             {activeTab === 'sms' && showSms && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <Label>手机号</Label>
-                  <Input value={smsUsername} onChange={(e) => setSmsUsername(e.target.value)} placeholder="请输入手机号" />
+                  <Label>{t('手机号')}</Label>
+                  <Input value={smsUsername} onChange={(e) => setSmsUsername(e.target.value)} placeholder={t('请输入手机号')} autoComplete="tel" />
                 </div>
                 <div className="space-y-2">
-                  <Label>验证码</Label>
+                  <Label>{t('验证码')}</Label>
                   <div className="flex gap-2">
-                    <Input value={smsCode} onChange={(e) => setSmsCode(e.target.value)} placeholder="请输入验证码" />
-                    <Button type="button" variant="outline" disabled={smsCountdown > 0} onClick={() => handleSendCode('Sms')}>
-                      {smsCountdown > 0 ? `${smsCountdown}s` : '获取验证码'}
+                    <Input value={smsCode} onChange={(e) => setSmsCode(e.target.value)} placeholder={t('请输入验证码')} inputMode="numeric" />
+                    <Button type="button" variant="outline" disabled={smsCountdown > 0} onClick={() => void handleSendCode('Sms')}>
+                      {smsCountdown > 0 ? `${smsCountdown}s` : t('获取验证码')}
                     </Button>
                   </div>
                 </div>
-                <Button className="w-full" disabled={codeLoading} onClick={() => handleCodeLogin('mobile')}>
-                  {codeLoading ? '登录中...' : '登 录'}
+                <Button className="w-full" disabled={codeLoading} onClick={() => void handleCodeLogin('mobile')}>
+                  {codeLoading ? t('登录中...') : t('登 录')}
                 </Button>
               </div>
             )}
 
-            {/* 邮箱验证码 */}
             {activeTab === 'email' && showMail && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <Label>邮箱地址</Label>
-                  <Input type="email" value={mailUsername} onChange={(e) => setMailUsername(e.target.value)} placeholder="请输入邮箱地址" />
+                  <Label>{t('邮箱地址')}</Label>
+                  <Input type="email" value={mailUsername} onChange={(e) => setMailUsername(e.target.value)} placeholder={t('请输入邮箱地址')} autoComplete="email" />
                 </div>
                 <div className="space-y-2">
-                  <Label>验证码</Label>
+                  <Label>{t('验证码')}</Label>
                   <div className="flex gap-2">
-                    <Input value={mailCode} onChange={(e) => setMailCode(e.target.value)} placeholder="请输入验证码" />
-                    <Button type="button" variant="outline" disabled={mailCountdown > 0} onClick={() => handleSendCode('Mail')}>
-                      {mailCountdown > 0 ? `${mailCountdown}s` : '获取验证码'}
+                    <Input value={mailCode} onChange={(e) => setMailCode(e.target.value)} placeholder={t('请输入验证码')} inputMode="numeric" />
+                    <Button type="button" variant="outline" disabled={mailCountdown > 0} onClick={() => void handleSendCode('Mail')}>
+                      {mailCountdown > 0 ? `${mailCountdown}s` : t('获取验证码')}
                     </Button>
                   </div>
                 </div>
-                <Button className="w-full" disabled={mailLoading} onClick={() => handleCodeLogin('mail')}>
-                  {mailLoading ? '登录中...' : '登 录'}
+                <Button className="w-full" disabled={mailLoading} onClick={() => void handleCodeLogin('mail')}>
+                  {mailLoading ? t('登录中...') : t('登 录')}
                 </Button>
               </div>
             )}
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" data-testid="login-form">
             <div className="space-y-2">
-              <Label htmlFor="username">用户名</Label>
-              <Input id="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} placeholder="请输入用户名" />
+              <Label htmlFor="username">{t('用户名')}</Label>
+              <Input id="username" name="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t('请输入用户名')} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">密码</Label>
-              <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="请输入密码" />
+              <Label htmlFor="password">{t('密码')}</Label>
+              <Input id="password" name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('请输入密码')} />
             </div>
-            <Button type="submit" className="w-full" disabled={loading}>{loading ? '登录中...' : '登 录'}</Button>
+            {captchaRequired && (
+              <CaptchaField
+                captcha={captcha.captcha}
+                value={captchaCode}
+                onChange={setCaptchaCode}
+                onRefresh={() => { void captcha.refresh(); setCaptchaCode(''); }}
+              />
+            )}
+            <Button type="submit" className="w-full" disabled={loading} data-testid="login-submit">
+              {loading ? t('登录中...') : t('登 录')}
+            </Button>
           </form>
+        )}
+
+        {/* 未激活账号：重发激活 */}
+        {notActivated && (
+          <div className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            <p className="mb-2 flex items-center gap-1 font-medium"><ShieldCheck className="h-4 w-4" />{t('账号未激活')}</p>
+            <div className="flex gap-2">
+              <select
+                className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                value={activateChannel}
+                onChange={(e) => setActivateChannel(e.target.value as 'Mail' | 'Sms')}
+              >
+                <option value="Mail">{t('邮箱')}</option>
+                <option value="Sms">{t('手机')}</option>
+              </select>
+              <Input className="h-8" value={activateAccount} onChange={(e) => setActivateAccount(e.target.value)} placeholder={t('手机号或邮箱')} />
+              <Button size="sm" variant="outline" disabled={activating} onClick={() => void handleResendActivation()}>
+                {t('重新发送激活')}
+              </Button>
+            </div>
+          </div>
         )}
 
         {/* OAuth 第三方登录 */}
@@ -228,58 +411,69 @@ export default function Login() {
             <div className="relative my-4">
               <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted-foreground">其他登录方式</span>
+                <span className="bg-card px-2 text-muted-foreground">{t('其他登录方式')}</span>
               </div>
             </div>
             <div className="flex flex-wrap justify-center gap-3">
               {oauthProviders.map((p) => (
-                <div key={p.name} className="flex flex-col items-center gap-1 cursor-pointer"
-                  title={p.nickName ?? p.name}
-                  onClick={() => { const redirect = new URLSearchParams(window.location.search).get('redirect') || '/'; window.location.href = `/Sso/Login/${p.name}?r=${encodeURIComponent(redirect)}`; }}
-                >
+                <button key={p.name} type="button" className="flex flex-col items-center gap-1" title={p.nickName ?? p.name} onClick={() => goOAuth(p.name)}>
                   {p.logo
                     ? <img src={p.logo} alt="" className="h-9 w-9 rounded-full object-contain" />
                     : <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-base font-semibold">
                         {(p.nickName ?? p.name).charAt(0).toUpperCase()}
-                      </span>
-                  }
-                  <span className="max-w-[56px] overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">
-                    {p.nickName ?? p.name}
-                  </span>
-                </div>
+                      </span>}
+                  <span className="max-w-[56px] overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{p.nickName ?? p.name}</span>
+                </button>
               ))}
             </div>
           </>
         ) : null}
 
-        {/* 注册入口 */}
         {allowRegister && (
           <p className="mt-4 text-center text-sm text-muted-foreground">
-            还没有账号？{' '}
-            <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => navigate('/register')}>立即注册</button>
+            {t('还没有账号？')}{' '}
+            <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => navigate('/register')}>{t('立即注册')}</button>
           </p>
         )}
 
-        {/* 忘记密码入口（依赖短信/邮件通道） */}
         {forgotEnabled ? (
           <p className="mt-2 text-center text-sm">
-            <button className="text-primary underline-offset-4 hover:underline" onClick={() => navigate('/forgot-password')}>忘记密码？</button>
+            <button className="text-primary underline-offset-4 hover:underline" onClick={() => navigate('/forgot-password')}>{t('忘记密码？')}</button>
           </p>
         ) : null}
 
-        {/* 版权信息 */}
         {(siteConfig?.copyright || siteConfig?.registration) && (
           <div className="mt-4 text-center text-xs text-muted-foreground">
             {siteConfig.copyright && <div dangerouslySetInnerHTML={{ __html: siteConfig.copyright }} />}
             {siteConfig.registration && (
-              <a href="https://www.beianx.cn/" target="_blank" rel="noopener noreferrer" className="hover:underline">
-                {siteConfig.registration}
-              </a>
+              <a href="https://www.beianx.cn/" target="_blank" rel="noopener noreferrer" className="hover:underline">{siteConfig.registration}</a>
             )}
           </div>
         )}
       </div>
+
+      {/* MFA 二步验证 */}
+      <Dialog open={!!mfaToken} onOpenChange={(open) => { if (!open) setMfaToken(''); }}>
+        <DialogContent className="max-w-sm" data-testid="mfa-dialog">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><KeyRound className="h-4 w-4" />{t('二步验证')}</DialogTitle>
+            <DialogDescription>{t('请输入 Authenticator 应用中的 6 位验证码')}</DialogDescription>
+          </DialogHeader>
+          <Input
+            autoFocus
+            value={mfaCode}
+            onChange={(e) => setMfaCode(e.target.value)}
+            placeholder="123456"
+            inputMode="numeric"
+            maxLength={8}
+            onKeyDown={(e) => { if (e.key === 'Enter') void handleMfaVerify(); }}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMfaToken('')}>{t('取消')}</Button>
+            <Button disabled={mfaLoading} onClick={() => void handleMfaVerify()}>{t('验证并登录')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
-
