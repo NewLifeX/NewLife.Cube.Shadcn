@@ -45,7 +45,7 @@ Demo-Backend und Vite-Dev-Server starten:
 
 ```bash
 # backend (SQLite, http://localhost:7124)
-dotnet run --project CubeDemo/ShadcnCubeDemo.csproj
+dotnet run --project UserCenter/UserCenter.csproj
 
 # frontend (http://localhost:5182)
 cd NewLife.Cube.Shadcn/web
@@ -74,21 +74,45 @@ dotnet pack NewLife.Cube.Shadcn/NewLife.Cube.Shadcn.csproj -c Release -o out
 
 CI baut das Frontend, bettet `wwwroot` in die DLL ein und veröffentlicht `NewLife.Cube.Shadcn` auf NuGet.
 
-## Verwandte Repositorys
+## NewLife-Benutzerzentrum
 
-| Repository | Beschreibung |
-| --- | --- |
-| [NewLife.Cube](https://github.com/NewLifeX/NewLife.Cube) | Cube core · official Vue skin · `@newlifex/cube` · skin design spec |
-| [NewLife.Cube.React](https://github.com/NewLifeX/NewLife.Cube.React) | React 19 + Ant Design 6 |
-| [NewLife.Cube.ArcoVue](https://github.com/NewLifeX/NewLife.Cube.ArcoVue) | Vue 3 + Arco Design Vue |
-| [NewLife.Cube.Soybean](https://github.com/NewLifeX/NewLife.Cube.Soybean) | Vue 3 + Soybean Admin |
-| [NewLife.Cube.NaiveUI](https://github.com/NewLifeX/NewLife.Cube.NaiveUI) | Vue 3 + Naive UI |
-| [NewLife.Cube.Vuetify](https://github.com/NewLifeX/NewLife.Cube.Vuetify) | Vue 3 + Vuetify 3 |
-| [NewLife.Cube.TDesign](https://github.com/NewLifeX/NewLife.Cube.TDesign) | Vue 3 + TDesign |
-| [NewLife.Cube.MUI](https://github.com/NewLifeX/NewLife.Cube.MUI) | React 19 + MUI 6 |
-| [NewLife.Cube.Shadcn](https://github.com/NewLifeX/NewLife.Cube.Shadcn) | React 19 + Radix UI + Tailwind CSS 4 |
-| [NewLife.Cube.Angular](https://github.com/NewLifeX/NewLife.Cube.Angular) | Angular 19 + NG-ZORRO |
-| [NewLife.Cube.Svelte](https://github.com/NewLifeX/NewLife.Cube.Svelte) | SvelteKit 2 + Svelte 5 + Tailwind CSS 4 |
+`UserCenter/` ist ein deploybares Benutzerzentrum auf Basis von Generation 3. Es konzentriert sich auf Identität und Plattformfunktionen: Benutzer, Rollen, Menüs, Rechte, OAuth/SSO, Mandantenfähigkeit und Sicherheitsaudit, dazu ein kleines Schulbeispiel und eine Steuerelement-Showcase.
+
+Jedes Skin-Repository der Generation 3 enthält dasselbe `UserCenter`-Projekt, verdrahtet mit dem jeweiligen Skin. Um das Aussehen Ihres Benutzerzentrums zu ändern, veröffentlichen Sie das `UserCenter` dieses Repositories; Datenbank, Rechte und Daten bleiben gleich. So kann ein Benutzerzentrum 10 Skins ohne Datenmigration rotieren.
+
+```bash
+dotnet run --project UserCenter/UserCenter.csproj
+```
+
+Standardanmeldung: `admin/admin`; der erste Benutzer wird Administrator.
+
+## Skin-Matrix
+
+### Generation 2 (MVC): ACE und Layui sind die üblichen Wahl
+
+| Skin | Stack | Ort | Status |
+| --- | --- | --- | --- |
+| **ACE** (default) | Razor + Bootstrap | `NewLife.CubeNC/Views/ACE` | Maintained |
+| **Layui** | Razor + Layui | `NewLife.CubeNC/Views/layui` | Maintained |
+| AdminLTE, ElementUI, LayuiAdmin, Metronic, Metronic8, Tabler, Blazor | Razor | NewLife.Cube repository, separate NuGet packages | Frozen: compiles only, no new features |
+
+### Generation 3 (API): offizielles Vue + 10 unabhängige Skins
+
+| Skin | Stack | Repository |
+| --- | --- | --- |
+| **Vue** (official) | Vue 3 + Element Plus | `NewLife.Cube.Vue` in the NewLife.Cube repository |
+| React | React 19 + Ant Design 6 | [NewLife.Cube.React](https://github.com/NewLifeX/NewLife.Cube.React) |
+| ArcoVue | Vue 3 + Arco Design Vue | [NewLife.Cube.ArcoVue](https://github.com/NewLifeX/NewLife.Cube.ArcoVue) |
+| Soybean | Vue 3 + Soybean Admin + Element Plus | [NewLife.Cube.Soybean](https://github.com/NewLifeX/NewLife.Cube.Soybean) |
+| NaiveUI | Vue 3 + Naive UI | [NewLife.Cube.NaiveUI](https://github.com/NewLifeX/NewLife.Cube.NaiveUI) |
+| Vuetify | Vue 3 + Vuetify 3 | [NewLife.Cube.Vuetify](https://github.com/NewLifeX/NewLife.Cube.Vuetify) |
+| TDesign | Vue 3 + TDesign | [NewLife.Cube.TDesign](https://github.com/NewLifeX/NewLife.Cube.TDesign) |
+| MUI | React 19 + MUI 6 | [NewLife.Cube.MUI](https://github.com/NewLifeX/NewLife.Cube.MUI) |
+| Shadcn | React 19 + Radix UI + Tailwind CSS 4 | [NewLife.Cube.Shadcn](https://github.com/NewLifeX/NewLife.Cube.Shadcn) |
+| Angular | Angular 19 + NG-ZORRO | [NewLife.Cube.Angular](https://github.com/NewLifeX/NewLife.Cube.Angular) |
+| Svelte | SvelteKit 2 + Svelte 5 + Tailwind CSS 4 | [NewLife.Cube.Svelte](https://github.com/NewLifeX/NewLife.Cube.Svelte) |
+
+> Alle Skins der Generation 3 nutzen dieselben Backend-Metadaten und das gemeinsame npm-Paket `@newlifex/cube`. Referenzieren Sie ein Skin-Paket (oder Projekt), Cube erkennt es automatisch; den aktiven Skin wählen Sie über die Einstellung `SpaSkin`. `NewLife.Cube.Vue`, `NewLife.Cube.React`, `NewLife.Cube.ArcoVue` und `NewLife.Cube.Soybean` sind bereits auf NuGet; die übrigen Skins werden in ihren eigenen Repositories gebaut.
 
 ## Ökosystem-Karte
 
