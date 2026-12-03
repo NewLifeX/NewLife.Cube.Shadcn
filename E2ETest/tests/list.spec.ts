@@ -83,6 +83,8 @@ test.describe('实体列表与表单', () => {
     await page.reload();
     await expect(page.getByTestId('data-table')).toBeVisible();
     await page.getByRole('button', { name: '高级' }).click();
+    await expect(page.getByRole('menuitem', { name: '导出 Excel', exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '导入', exact: true })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: '备份', exact: true })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: '还原', exact: true })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: '备份导出', exact: true })).toBeVisible();
