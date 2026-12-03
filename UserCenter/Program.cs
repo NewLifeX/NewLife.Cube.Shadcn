@@ -36,6 +36,6 @@ app.MapControllers();
 // UseShadcn 必须在 MapControllers 之后，确保 API endpoint 优先匹配，SPA 回退兜底
 app.UseShadcn(builder.Environment);
 
-app.RegisterService("CubeDemo", null, builder.Environment.EnvironmentName, "/cube/info");
+app.RegisterService("UserCenter", null, builder.Environment.EnvironmentName, "/cube/info");
 
 app.Run();

@@ -1,4 +1,4 @@
 <Solution>
-  <Project Path="CubeDemo/ShadcnCubeDemo.csproj" />
+  <Project Path="UserCenter/UserCenter.csproj" />
   <Project Path="NewLife.Cube.Shadcn/NewLife.Cube.Shadcn.csproj" />
 </Solution>

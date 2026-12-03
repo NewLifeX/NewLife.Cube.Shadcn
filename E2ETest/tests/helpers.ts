@@ -1,6 +1,6 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
-/** 默认管理员账号（CubeDemo SQLite 初始化） */
+/** 默认管理员账号（UserCenter SQLite 初始化） */
 export const ADMIN = { username: 'admin', password: 'admin' };
 
 /**

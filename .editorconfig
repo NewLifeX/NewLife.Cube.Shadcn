@@ -111,7 +111,7 @@ csharp_new_line_between_query_expression_clauses = true
 [*.md]
 trim_trailing_whitespace = false
 # XCode 生成的实体类与模型类不含可空注解，可空警告统一在生成目录关闭
-[CubeDemo/Areas/**/*.cs]
+[UserCenter/Areas/**/*.cs]
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8601.severity = none
 dotnet_diagnostic.CS8602.severity = none
