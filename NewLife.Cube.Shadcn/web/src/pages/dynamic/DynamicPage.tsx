@@ -31,6 +31,7 @@ import { applyColumnPrefs, clearColumnPrefs, fieldNameOf, loadColumnPrefs, saveC
 import { buildTreeRows, collectExpandableKeys, detectTreeField, flattenTreeRows } from '@/lib/treeData';
 import { subscribeAiFill } from '@/lib/aiFill';
 import { clearAiListQuery, setAiListQuery } from '@/lib/aiContext';
+import { translate } from '@/lib/i18n';
 import { useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
 import { toast } from '@/lib/toast';
@@ -258,7 +259,7 @@ export default function DynamicPage() {
       setFormError('');
       setFormOpen(true);
     } catch (err) {
-      toast.error((err as Error)?.message || t('加载中'));
+      toast.error((err as Error)?.message || t('加载失败'));
     }
   };
   const openDetail = async (row: Record<string, unknown>) => {
@@ -268,7 +269,7 @@ export default function DynamicPage() {
       setDetailModel((data as Record<string, unknown>) ?? {});
       setDetailOpen(true);
     } catch (err) {
-      toast.error((err as Error)?.message || t('加载中'));
+      toast.error((err as Error)?.message || t('加载失败'));
     }
   };
 
@@ -524,7 +525,7 @@ export default function DynamicPage() {
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-destructive" onClick={() => setConfirmState({
-                  message: t('确定删除选中的 {0} 条记录吗？', 'All'),
+                  message: t('确定删除当前筛选条件下的全部数据吗？'),
                   action: async () => {
                     await usePage.getState().deleteAll(searchRef.current);
                     toast.success(t('删除成功'));
@@ -788,7 +789,7 @@ function renderCell(row: Record<string, unknown>, mapping: FieldMapping) {
   const val = getFieldValue(row, mapping.field.name);
   const meta = asRecord(mapping.field);
   if (mapping.widget === 'switch') {
-    return <Badge variant={val ? 'default' : 'secondary'}>{val ? '是' : '否'}</Badge>;
+    return <Badge variant={val ? 'default' : 'secondary'}>{translate(val ? '是' : '否')}</Badge>;
   }
   const dataSource = (mapping.props?.dataSource ?? meta.dataSource) as Record<string, string> | undefined;
   if (dataSource && Object.keys(dataSource).length) {
