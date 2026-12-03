@@ -173,11 +173,12 @@ export default function AiAssistant() {
       const id = json.toolCallId || '';
       const name = json.name || '';
       const existing = toolsRef.current.find((item) => item.id === id);
-      if (existing) {
-        setTools((list) => list.map((item) => (item.id === id ? { ...item, status, name: name || item.name } : item)));
-      } else {
-        setTools((list) => [...list, { id, name, status }]);
-      }
+      // 同步更新 ref：同批次连续到达的 start/done 不能等 useEffect，否则重复建卡片
+      const next = existing
+        ? toolsRef.current.map((item) => (item.id === id ? { ...item, status, name: name || item.name } : item))
+        : [...toolsRef.current, { id, name, status }];
+      toolsRef.current = next;
+      setTools(next);
 
       if (status === 'done' && name === 'fill_form' && json.result) {
         try {

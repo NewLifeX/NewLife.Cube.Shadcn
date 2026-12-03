@@ -41,10 +41,12 @@ export default function Profile() {
     api.user.profile().then((res) => {
       const data = res.data ?? null;
       setProfile(data);
+      const birthday = data?.birthday ? String(data.birthday).substring(0, 10) : '';
       setForm({
         displayName: data?.displayName ?? '',
         sex: data?.sex != null ? String(data.sex) : '',
-        birthday: data?.birthday ? String(data.birthday).substring(0, 10) : '',
+        // 后端未填生日时返回 0001-01-01，日期控件应显示为空
+        birthday: birthday.startsWith('0001-') ? '' : birthday,
         mail: data?.mail ?? '',
         mobile: data?.mobile ?? '',
         remark: data?.remark ?? '',

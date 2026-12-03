@@ -797,6 +797,8 @@ function renderCell(row: Record<string, unknown>, mapping: FieldMapping) {
   }
   const url = meta.url as string | undefined;
   if (url) {
+    // 虚拟链接字段没有值时不要渲染成可点击的“-”
+    if (val === null || val === undefined || val === '') return '-';
     const href = url.replace(/\{(\w+)\}/g, (_, key: string) => String(getFieldValue(row, key) ?? ''));
     return <a href={href} target={String(meta.target ?? '_self')} className="text-primary underline">{formatCell(val)}</a>;
   }

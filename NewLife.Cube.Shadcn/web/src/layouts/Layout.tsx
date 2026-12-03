@@ -25,6 +25,12 @@ import type { MenuItem as CubeMenuItem } from '@newlifex/cube';
 
 const TABS_KEY = 'cube-shadcn-tabs';
 
+/** 内置路由标题（不在菜单树中，避免标签与面包屑显示原始路径） */
+const BUILTIN_TITLES: Record<string, string> = {
+  '/profile': '个人中心',
+  '/profile/security': '安全中心',
+};
+
 /** 从 sessionStorage 恢复标签页（多标签跨刷新保持） */
 function loadTabs(): TabItem[] {
   try {
@@ -66,10 +72,13 @@ export default function Layout() {
 
   useEffect(() => {
     const isHome = isHomePath(location.pathname);
+    // 根路径会被重定向到 /home，统一按首页建标签，避免出现两个“首页”
+    const path = location.pathname === '/' ? '/home' : location.pathname;
+    const builtin = BUILTIN_TITLES[path];
     const title = isHome
       ? t('首页')
-      : resolveMenuTitle(flatMenus, location.pathname, '') || location.pathname;
-    const tab = createTab(location.pathname, location.pathname + location.search, title);
+      : (builtin ? t(builtin) : resolveMenuTitle(flatMenus, path, '')) || path;
+    const tab = createTab(path, location.pathname + location.search, title);
     setTabs((prev) => {
       const index = prev.findIndex((item) => item.id === tab.id);
       // 同路径去重；菜单异步加载后标题从路径补全为菜单名
@@ -185,6 +194,8 @@ export default function Layout() {
   /** 当前菜单路径（面包屑） */
   const breadcrumb = useMemo(() => {
     if (isHomePath(location.pathname)) return t('首页');
+    const builtin = BUILTIN_TITLES[location.pathname];
+    if (builtin) return t(builtin);
     const hit = flatMenus.find((m) => location.pathname.toLowerCase().endsWith(m.path.toLowerCase()) && m.path);
     if (!hit) return location.pathname;
     const names: string[] = [];

@@ -422,7 +422,7 @@ export default function Login() {
                     : <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-base font-semibold">
                         {(p.nickName ?? p.name).charAt(0).toUpperCase()}
                       </span>}
-                  <span className="max-w-[56px] overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{p.nickName ?? p.name}</span>
+                  <span className="max-w-[88px] overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{p.nickName ?? p.name}</span>
                 </button>
               ))}
             </div>
