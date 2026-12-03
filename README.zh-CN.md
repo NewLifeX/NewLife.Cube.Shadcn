@@ -54,7 +54,7 @@ app.Run();
 
 ```bash
 # backend (SQLite, http://localhost:7124)
-dotnet run --project CubeDemo/ShadcnCubeDemo.csproj
+dotnet run --project UserCenter/UserCenter.csproj
 
 # frontend (http://localhost:5182)
 cd NewLife.Cube.Shadcn/web
@@ -85,7 +85,7 @@ dotnet pack NewLife.Cube.Shadcn/NewLife.Cube.Shadcn.csproj -c Release -o out
 
 ```bash
 # 演示站点（SQLite，http://localhost:7124）
-dotnet run --project CubeDemo/ShadcnCubeDemo.csproj
+dotnet run --project UserCenter/UserCenter.csproj
 
 cd E2ETest
 pnpm install
@@ -99,21 +99,45 @@ pnpm test
 
 CI 先构建前端并把 `wwwroot` 嵌入 DLL，再打包发布 `NewLife.Cube.Shadcn` 到 NuGet。
 
-## 相关仓库
+## 新生命用户中心
 
-| 仓库 | 说明 |
-| --- | --- |
-| [NewLife.Cube](https://github.com/NewLifeX/NewLife.Cube) | Cube core · official Vue skin · `@newlifex/cube` · skin design spec |
-| [NewLife.Cube.React](https://github.com/NewLifeX/NewLife.Cube.React) | React 19 + Ant Design 6 |
-| [NewLife.Cube.ArcoVue](https://github.com/NewLifeX/NewLife.Cube.ArcoVue) | Vue 3 + Arco Design Vue |
-| [NewLife.Cube.Soybean](https://github.com/NewLifeX/NewLife.Cube.Soybean) | Vue 3 + Soybean Admin |
-| [NewLife.Cube.NaiveUI](https://github.com/NewLifeX/NewLife.Cube.NaiveUI) | Vue 3 + Naive UI |
-| [NewLife.Cube.Vuetify](https://github.com/NewLifeX/NewLife.Cube.Vuetify) | Vue 3 + Vuetify 3 |
-| [NewLife.Cube.TDesign](https://github.com/NewLifeX/NewLife.Cube.TDesign) | Vue 3 + TDesign |
-| [NewLife.Cube.MUI](https://github.com/NewLifeX/NewLife.Cube.MUI) | React 19 + MUI 6 |
-| [NewLife.Cube.Shadcn](https://github.com/NewLifeX/NewLife.Cube.Shadcn) | React 19 + Radix UI + Tailwind CSS 4 |
-| [NewLife.Cube.Angular](https://github.com/NewLifeX/NewLife.Cube.Angular) | Angular 19 + NG-ZORRO |
-| [NewLife.Cube.Svelte](https://github.com/NewLifeX/NewLife.Cube.Svelte) | SvelteKit 2 + Svelte 5 + Tailwind CSS 4 |
+`UserCenter/` 是基于三代魔方的可部署用户中心，专注身份与平台能力：用户、角色、菜单、权限、OAuth/SSO、多租户、安全审计，另带一个小型学校示例和控件演示。
+
+每个三代皮肤仓库都带一份同样的 `UserCenter` 项目，只把皮肤换成自己。想换用户中心的外观，就发布对应仓库的 `UserCenter`；数据库、权限和数据都不变。这样一套用户中心可以按月轮换 10 套皮肤，不需要数据迁移。
+
+```bash
+dotnet run --project UserCenter/UserCenter.csproj
+```
+
+默认账号 `admin/admin`；首个用户成为管理员。
+
+## 皮肤矩阵
+
+### 二代（MVC）：常用 ACE 和 Layui
+
+| 皮肤 | 技术栈 | 位置 | 状态 |
+| --- | --- | --- | --- |
+| **ACE**（默认） | Razor + Bootstrap | `NewLife.CubeNC/Views/ACE` | 维护中 |
+| **Layui** | Razor + Layui | `NewLife.CubeNC/Views/layui` | 维护中 |
+| AdminLTE、ElementUI、LayuiAdmin、Metronic、Metronic8、Tabler、Blazor | Razor | NewLife.Cube 仓库，独立 NuGet 包 | 冻结：只保证编译，不再加功能 |
+
+### 三代（API）：官方 Vue + 10 套独立皮肤
+
+| 皮肤 | 技术栈 | 仓库 |
+| --- | --- | --- |
+| **Vue**（官方） | Vue 3 + Element Plus | NewLife.Cube 仓库 `NewLife.Cube.Vue` |
+| React | React 19 + Ant Design 6 | [NewLife.Cube.React](https://github.com/NewLifeX/NewLife.Cube.React) |
+| ArcoVue | Vue 3 + Arco Design Vue | [NewLife.Cube.ArcoVue](https://github.com/NewLifeX/NewLife.Cube.ArcoVue) |
+| Soybean | Vue 3 + Soybean Admin + Element Plus | [NewLife.Cube.Soybean](https://github.com/NewLifeX/NewLife.Cube.Soybean) |
+| NaiveUI | Vue 3 + Naive UI | [NewLife.Cube.NaiveUI](https://github.com/NewLifeX/NewLife.Cube.NaiveUI) |
+| Vuetify | Vue 3 + Vuetify 3 | [NewLife.Cube.Vuetify](https://github.com/NewLifeX/NewLife.Cube.Vuetify) |
+| TDesign | Vue 3 + TDesign | [NewLife.Cube.TDesign](https://github.com/NewLifeX/NewLife.Cube.TDesign) |
+| MUI | React 19 + MUI 6 | [NewLife.Cube.MUI](https://github.com/NewLifeX/NewLife.Cube.MUI) |
+| Shadcn | React 19 + Radix UI + Tailwind CSS 4 | [NewLife.Cube.Shadcn](https://github.com/NewLifeX/NewLife.Cube.Shadcn) |
+| Angular | Angular 19 + NG-ZORRO | [NewLife.Cube.Angular](https://github.com/NewLifeX/NewLife.Cube.Angular) |
+| Svelte | SvelteKit 2 + Svelte 5 + Tailwind CSS 4 | [NewLife.Cube.Svelte](https://github.com/NewLifeX/NewLife.Cube.Svelte) |
+
+> 三代皮肤都消费同一份后端元数据和共享 npm 包 `@newlifex/cube`。引用皮肤包（或项目）后魔方自动发现，用 `SpaSkin` 配置切换当前皮肤。`NewLife.Cube.Vue`、`NewLife.Cube.React`、`NewLife.Cube.ArcoVue`、`NewLife.Cube.Soybean` 已发布 NuGet，其余皮肤在各自仓库构建。
 
 ## 生态版图
 
