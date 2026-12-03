@@ -1,8 +1,8 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using NewLife.Log;
 using NewLife.School.Entity;
 
-namespace CubeDemo.Areas.School.Controllers
+namespace UserCenter.Areas.School.Controllers
 {
     [SchoolArea]
     public class AbcController : Controller

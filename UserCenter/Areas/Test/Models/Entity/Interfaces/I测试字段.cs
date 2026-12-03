@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.Serialization;
 using System.Web.Script.Serialization;
 using System.Xml.Serialization;
 
-namespace CubeDemo.Areas.Test;
+namespace UserCenter.Areas.Test;
 
 /// <summary>字段类型全覆盖测试实体</summary>
 public partial interface I测试字段
@@ -42,7 +42,7 @@ public partial interface I测试字段
     DateTime CreateTime { get; set; }
 
     /// <summary>种类。枚举类型，后端下发 lovCode 走 LOV 单选</summary>
-    CubeDemo.Areas.Test.测试枚举 Kind { get; set; }
+    UserCenter.Areas.Test.测试枚举 Kind { get; set; }
 
     /// <summary>唯一标识。Guid，非主键，渲染为只读文本</summary>
     Guid GuidVal { get; set; }

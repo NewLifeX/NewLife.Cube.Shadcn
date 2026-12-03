@@ -1,6 +1,6 @@
 {
   "profiles": {
-    "CubeDemo": {
+    "UserCenter": {
       "commandName": "Project",
       "launchBrowser": true,
       "environmentVariables": {

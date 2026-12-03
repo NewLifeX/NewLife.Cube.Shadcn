@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.Serialization;
@@ -11,7 +11,7 @@ using XCode.Cache;
 using XCode.Configuration;
 using XCode.DataAccessLayer;
 
-namespace CubeDemo.Areas.Test;
+namespace UserCenter.Areas.Test;
 
 /// <summary>字段类型全覆盖测试实体</summary>
 [Serializable]
@@ -110,14 +110,14 @@ public partial class 测试字段 : I测试字段, IEntity<I测试字段>
     [BindColumn("CreateTime", "创建时间。日期时间", "")]
     public DateTime CreateTime { get => _CreateTime; set { if (OnPropertyChanging("CreateTime", value)) { _CreateTime = value; OnPropertyChanged("CreateTime"); } } }
 
-    private CubeDemo.Areas.Test.测试枚举 _Kind;
+    private UserCenter.Areas.Test.测试枚举 _Kind;
     /// <summary>种类。枚举类型，后端下发 lovCode 走 LOV 单选</summary>
     [Category("值集")]
     [DisplayName("种类")]
     [Description("种类。枚举类型，后端下发 lovCode 走 LOV 单选")]
     [DataObjectField(false, false, true, 0)]
     [BindColumn("Kind", "种类。枚举类型，后端下发 lovCode 走 LOV 单选", "")]
-    public CubeDemo.Areas.Test.测试枚举 Kind { get => _Kind; set { if (OnPropertyChanging("Kind", value)) { _Kind = value; OnPropertyChanged("Kind"); } } }
+    public UserCenter.Areas.Test.测试枚举 Kind { get => _Kind; set { if (OnPropertyChanging("Kind", value)) { _Kind = value; OnPropertyChanged("Kind"); } } }
 
     private Guid _GuidVal;
     /// <summary>唯一标识。Guid，非主键，渲染为只读文本</summary>
@@ -350,7 +350,7 @@ public partial class 测试字段 : I测试字段, IEntity<I测试字段>
                 case "FloatVal": _FloatVal = Convert.ToSingle(value); break;
                 case "Enable": _Enable = value.ToBoolean(); break;
                 case "CreateTime": _CreateTime = value.ToDateTime(); break;
-                case "Kind": _Kind = (CubeDemo.Areas.Test.测试枚举)value.ToInt(); break;
+                case "Kind": _Kind = (UserCenter.Areas.Test.测试枚举)value.ToInt(); break;
                 case "GuidVal": _GuidVal = (Guid)value; break;
                 case "FileUrl": _FileUrl = Convert.ToString(value); break;
                 case "Avatar": _Avatar = Convert.ToString(value); break;
@@ -388,7 +388,7 @@ public partial class 测试字段 : I测试字段, IEntity<I测试字段>
     /// <param name="key">关键字</param>
     /// <param name="page">分页参数信息。可携带统计和数据权限扩展查询等信息</param>
     /// <returns>实体列表</returns>
-    public static IList<测试字段> Search(CubeDemo.Areas.Test.测试枚举 kind, Boolean? enable, DateTime start, DateTime end, String key, PageParameter page)
+    public static IList<测试字段> Search(UserCenter.Areas.Test.测试枚举 kind, Boolean? enable, DateTime start, DateTime end, String key, PageParameter page)
     {
         var exp = new WhereExpression();
 

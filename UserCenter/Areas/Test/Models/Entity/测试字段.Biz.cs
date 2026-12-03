@@ -10,7 +10,7 @@ using NewLife.Web;
 using XCode;
 using XCode.Membership;
 
-namespace CubeDemo.Areas.Test;
+namespace UserCenter.Areas.Test;
 
 public partial class 测试字段 : Entity<测试字段>
 {

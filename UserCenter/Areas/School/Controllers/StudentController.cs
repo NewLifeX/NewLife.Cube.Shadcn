@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using Microsoft.AspNetCore.Mvc;
 using NewLife;
 using NewLife.Cube;
@@ -6,7 +6,7 @@ using NewLife.Log;
 using NewLife.School.Entity;
 using NewLife.Web;
 
-namespace CubeDemo.Areas.School.Controllers;
+namespace UserCenter.Areas.School.Controllers;
 
 [SchoolArea]
 [DisplayName("学生")]

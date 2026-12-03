@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyTitle>魔方Shadcn皮肤示例</AssemblyTitle>
-    <Description>魔方 Shadcn 皮肤本地联调示例，使用 SQLite，无需外部数据库。</Description>
+    <AssemblyTitle>新生命用户中心（Shadcn 皮肤）</AssemblyTitle>
+    <Description>基于第三代魔方（API 前后端分离）的新生命用户中心，使用 Shadcn 皮肤。统一身份、角色菜单权限、OAuth/SSO、多租户与安全审计，内置示例业务（学校）与控件演示区域，引用本仓皮肤项目即可运行。</Description>
     <Company>新生命开发团队</Company>
     <Copyright>©2002-2026 NewLife</Copyright>
     <VersionPrefix>1.0</VersionPrefix>
@@ -12,7 +12,7 @@
     <FileVersion>$(Version)</FileVersion>
     <AssemblyVersion>$(VersionPrefix).*</AssemblyVersion>
     <Deterministic>false</Deterministic>
-    <OutputPath>..\Bin\CubeDemo</OutputPath>
+    <OutputPath>..\Bin\UserCenter</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

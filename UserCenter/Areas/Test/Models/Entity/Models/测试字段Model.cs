@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.Serialization;
@@ -8,7 +8,7 @@ using NewLife;
 using NewLife.Data;
 using NewLife.Reflection;
 
-namespace CubeDemo.Areas.Test;
+namespace UserCenter.Areas.Test;
 
 /// <summary>字段类型全覆盖测试实体</summary>
 public partial class 测试字段Model : IModel
@@ -45,7 +45,7 @@ public partial class 测试字段Model : IModel
     public DateTime CreateTime { get; set; }
 
     /// <summary>种类。枚举类型，后端下发 lovCode 走 LOV 单选</summary>
-    public CubeDemo.Areas.Test.测试枚举 Kind { get; set; }
+    public UserCenter.Areas.Test.测试枚举 Kind { get; set; }
 
     /// <summary>唯一标识。Guid，非主键，渲染为只读文本</summary>
     public Guid GuidVal { get; set; }
@@ -150,7 +150,7 @@ public partial class 测试字段Model : IModel
                 case "FloatVal": FloatVal = Convert.ToSingle(value); break;
                 case "Enable": Enable = value.ToBoolean(); break;
                 case "CreateTime": CreateTime = value.ToDateTime(); break;
-                case "Kind": Kind = (CubeDemo.Areas.Test.测试枚举)value; break;
+                case "Kind": Kind = (UserCenter.Areas.Test.测试枚举)value; break;
                 case "GuidVal": GuidVal = (Guid)value; break;
                 case "FileUrl": FileUrl = Convert.ToString(value); break;
                 case "Avatar": Avatar = Convert.ToString(value); break;

@@ -1,11 +1,11 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NewLife.Cube;
 using NewLife.Cube.Extensions;
 using NewLife.Web;
 using XCode.Statistics;
 
-namespace CubeDemo.Controllers;
+namespace UserCenter.Controllers;
 
 //[ApiExplorerSettings(GroupName = "vTest1")]
 [AreaBase("vTest1"),]

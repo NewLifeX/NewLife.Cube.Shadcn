@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using NewLife;
@@ -9,7 +9,7 @@ using XCode;
 using XCode.Configuration;
 using XCode.Membership;
 
-namespace CubeDemo.Areas.Test.Controllers;
+namespace UserCenter.Areas.Test.Controllers;
 
 /// <summary>字段类型全覆盖测试控制器。配合 测试字段 实体，向前端默认模板下发覆盖全部控件类型的字段元数据。</summary>
 [TestArea]
@@ -20,7 +20,7 @@ public class TestFieldController : EntityController<测试字段, 测试字段Mo
     static TestFieldController()
     {
         // 统一为 枚举 / 单选 / 多选 三类值集字段下发 lovCode。
-        // 值集由 LovAutoRegisterService 自动注册为 Enum.CubeDemo.Areas.Test.测试枚举。
+        // 值集由 LovAutoRegisterService 自动注册为 Enum.UserCenter.Areas.Test.测试枚举。
         var lovCode = $"Enum.{typeof(测试枚举).FullName}";
 
         SetLov(ListFields, 测试字段._.Kind, lovCode);
@@ -38,15 +38,15 @@ public class TestFieldController : EntityController<测试字段, 测试字段Mo
         SetLov(EditFormFields, 测试字段._.MultiVal, lovCode);
         SetLov(SearchFields, 测试字段._.MultiVal, lovCode);
 
-        // 下拉表格字段：使用列表型值集 List.CubeDemo.Role（由本控制器 RoleList 方法上的 [LovList] 自动注册）。
+        // 下拉表格字段：使用列表型值集 List.UserCenter.Role（由本控制器 RoleList 方法上的 [LovList] 自动注册）。
         // 该值集 ProxyRequest=false，前端直接请求同应用接口 /Test/TestField/RoleList（不代理）。
-        const String roleLovCode = "List.CubeDemo.Role";
+        const String roleLovCode = "List.UserCenter.Role";
         SetLov(ListFields, 测试字段._.ListVal, roleLovCode);
         SetLov(AddFormFields, 测试字段._.ListVal, roleLovCode);
         SetLov(EditFormFields, 测试字段._.ListVal, roleLovCode);
         SetLov(SearchFields, 测试字段._.ListVal, roleLovCode);
 
-        // 下拉表格·多选字段：复用同一个列表型值集 List.CubeDemo.Role，前端以多选弹窗表格呈现。
+        // 下拉表格·多选字段：复用同一个列表型值集 List.UserCenter.Role，前端以多选弹窗表格呈现。
         SetLov(ListFields, 测试字段._.ListMVal, roleLovCode);
         SetLov(AddFormFields, 测试字段._.ListMVal, roleLovCode);
         SetLov(EditFormFields, 测试字段._.ListMVal, roleLovCode);
@@ -63,11 +63,11 @@ public class TestFieldController : EntityController<测试字段, 测试字段Mo
         if (df != null) df.LovCode = lovCode;
     }
 
-    /// <summary>角色列表数据源。返回角色列表 JSON，供 List.CubeDemo.Role 值集（前端直连，不代理）使用。
+    /// <summary>角色列表数据源。返回角色列表 JSON，供 List.UserCenter.Role 值集（前端直连，不代理）使用。
     /// 同时用 [LovList] 声明该列表型值集，由 LovAutoRegisterService 在初始化时自动注册。</summary>
     /// <returns>角色列表与总数</returns>
     [LovList(
-        LovCode = "List.CubeDemo.Role",
+        LovCode = "List.UserCenter.Role",
         Name = "角色",
         RequestUrl = "/Test/TestField/RoleList",
         Method = "GET",

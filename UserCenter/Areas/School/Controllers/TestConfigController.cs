@@ -1,8 +1,8 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using IoTServer;
 using NewLife.Cube;
 
-namespace CubeDemo.Areas.School.Controllers;
+namespace UserCenter.Areas.School.Controllers;
 
 /// <summary></summary>
 [SchoolArea]

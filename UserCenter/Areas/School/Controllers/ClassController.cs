@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using Microsoft.AspNetCore.Mvc;
 using NewLife;
 using NewLife.Cube;
@@ -9,7 +9,7 @@ using NewLife.Web;
 using XCode;
 using XCode.Membership;
 
-namespace CubeDemo.Areas.School.Controllers;
+namespace UserCenter.Areas.School.Controllers;
 
 [SchoolArea]
 [DisplayName("班级")]

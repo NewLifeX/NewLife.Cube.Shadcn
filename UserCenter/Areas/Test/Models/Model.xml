@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <EntityModel xmlns:xs="http://www.w3.org/2001/XMLSchema-instance" xs:schemaLocation="https://newlifex.com https://newlifex.com/Model202509.xsd" Version="11.7.2023.0327" Document="https://newlifex.com/xcode/model" ModelVersion="2.0.2026.130" xmlns="https://newlifex.com/Model202509.xsd">
   <Option>
     <!--类名模板。其中{name}替换为Table.Name，如{name}Model/I{name}Dto等-->
@@ -8,7 +8,7 @@
     <!--基类。可能包含基类和接口，其中{name}替换为Table.Name-->
     <BaseClass>Entity</BaseClass>
     <!--命名空间-->
-    <Namespace>CubeDemo.Areas.Test</Namespace>
+    <Namespace>UserCenter.Areas.Test</Namespace>
     <!--引用命名空间-->
     <ExtendNameSpace />
     <!--输出目录-->
@@ -53,7 +53,7 @@
         <Column Name="FloatVal" DataType="Single" Nullable="True" Description="单精度。Single 数值" Category="基本信息" />
         <Column Name="Enable" DataType="Boolean" Description="启用。布尔开关" Category="基本信息" />
         <Column Name="CreateTime" DataType="DateTime" Description="创建时间。日期时间" Category="基本信息" />
-        <Column Name="Kind" DataType="Int32" Nullable="True" Description="种类。枚举类型，后端下发 lovCode 走 LOV 单选" Type="CubeDemo.Areas.Test.测试枚举" Category="值集" />
+        <Column Name="Kind" DataType="Int32" Nullable="True" Description="种类。枚举类型，后端下发 lovCode 走 LOV 单选" Type="UserCenter.Areas.Test.测试枚举" Category="值集" />
         <Column Name="GuidVal" DataType="Guid" Nullable="True" Description="唯一标识。Guid，非主键，渲染为只读文本" Category="高级控件" />
         <Column Name="FileUrl" DataType="String" ItemType="file" Length="200" Description="附件。文件上传，存储上传后返回的 URL" Category="高级控件" />
         <Column Name="Avatar" DataType="String" ItemType="image" Length="200" Description="头像。图片上传，带预览，存储 URL" Category="高级控件" />

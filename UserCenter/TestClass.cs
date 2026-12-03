@@ -1,4 +1,4 @@
-﻿namespace CubeDemo;
+namespace UserCenter;
 
 /// <summary>测试类Model</summary>
 public class TestClass

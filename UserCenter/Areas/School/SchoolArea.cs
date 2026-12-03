@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using NewLife;
 using NewLife.Cube;
 
-namespace CubeDemo.Areas.School;
+namespace UserCenter.Areas.School;
 
 [DisplayName("教务系统")]
 [Menu(123)]

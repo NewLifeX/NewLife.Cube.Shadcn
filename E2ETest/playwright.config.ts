@@ -20,7 +20,7 @@ export default defineConfig({
   webServer: process.env.E2E_NO_WEBSERVER
     ? undefined
     : {
-        command: 'dotnet run --project ../CubeDemo/ShadcnCubeDemo.csproj --no-build --no-launch-profile',
+        command: 'dotnet run --project ../UserCenter/UserCenter.csproj --no-build --no-launch-profile',
         url: baseURL,
         reuseExistingServer: true,
         timeout: 180_000,
