@@ -96,12 +96,22 @@ export default function Home() {
     try {
       const result = await loader.load();
       if (result.data) {
-        setRaw(result.data);
+        // 后端把用户隐藏的部件放在 hiddenWidgets，需一并纳入视图，才能重新显示/取消隐藏
+        const rawData = result.data as typeof result.data & { hiddenWidgets?: { name?: string }[] };
+        const hiddenNames = new Set((rawData.hiddenWidgets ?? []).map((item) => item.name).filter(Boolean) as string[]);
+        const data: WorkbenchData = {
+          ...rawData,
+          widgets: [...(rawData.widgets ?? []), ...((rawData.hiddenWidgets ?? []) as WorkbenchData['widgets'])],
+        };
+        setRaw(data);
         const map = await layoutLoader.load();
         setLayout(map);
-        const merged = mergeWidgetsWithLayout(buildWorkbenchView(result.data).widgets, map);
-        setVisibleWidgets(merged.visible);
-        setHiddenWidgets(merged.hidden);
+        const merged = mergeWidgetsWithLayout(buildWorkbenchView(data).widgets, map);
+        setVisibleWidgets(merged.visible.filter((item) => !hiddenNames.has(item.name)));
+        setHiddenWidgets([
+          ...merged.hidden,
+          ...merged.visible.filter((item) => hiddenNames.has(item.name)),
+        ]);
       } else setError(result.error || '工作台加载失败');
     } catch (ex) {
       setError(ex instanceof Error ? ex.message : String(ex));
@@ -171,6 +181,8 @@ export default function Home() {
         setLayout({});
         setLayoutTip(t('布局已重置'));
         applyLayout({});
+        // 后端 Dashboard 只下发可见部件，重置后必须重新拉取才能恢复被隐藏的卡片
+        await load();
       } else setLayoutTip(t('布局重置失败'));
     } finally {
       setSavingLayout(false);
