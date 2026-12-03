@@ -125,7 +125,7 @@ CI builds the web assets, embeds `wwwroot` into the DLL, then packs and publishe
 
 ## NewLife user center
 
-`UserCenter/` is a deployable user center built on generation 3. It focuses on identity and platform capabilities: users, roles, menus, permissions, OAuth/SSO, multi-tenant and security audit, plus a small school sample and a field-control showcase.
+`UserCenter/` is a deployable user center built on generation 3. It is a thin host on purpose: no custom entities, tables, demo controllers or test models — only startup, authentication and the built-in **System** and **Cube management** menus. Business data comes from the existing Cube/SSO tables, so a fresh run gives you users, roles, menus, permissions, OAuth/SSO, multi-tenant and security audit without a data migration.
 
 Every generation-3 skin repository ships the same `UserCenter` project wired to that skin. To change the look of your user center, publish that repository's `UserCenter`; the database, permissions and data stay the same. That is how one user center can rotate 10 skins without a data migration.
 
