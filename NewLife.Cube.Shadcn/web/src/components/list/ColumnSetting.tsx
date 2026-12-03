@@ -1,0 +1,139 @@
+/**
+ * 列设置弹窗
+ *
+ * `/meta.list` 全量字段作为可选项；支持显隐、排序与恢复默认。
+ * 用户偏好由父组件负责落盘（localStorage，按用户 + 页面分桶）。
+ */
+import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, RotateCcw, Settings2 } from 'lucide-react';
+import type { FieldMapping } from '@newlifex/cube';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { fieldLabelOf, fieldNameOf, isPrimaryKeyField, type ColumnPrefs } from '@/lib/columnPrefs';
+import { useT } from '@/stores/app';
+
+interface ColumnSettingProps {
+  fields: FieldMapping[];
+  /** 当前生效的列序 */
+  order: string[];
+  /** 当前隐藏的列 */
+  hidden: string[];
+  onSave: (prefs: ColumnPrefs) => void;
+  onReset: () => void;
+}
+
+/** 列设置：勾选显隐 + 上下移动排序 */
+export default function ColumnSetting({ fields, order, hidden, onSave, onReset }: ColumnSettingProps) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [localOrder, setLocalOrder] = useState<string[]>([]);
+  const [localHidden, setLocalHidden] = useState<Set<string>>(new Set());
+
+  // 打开时按当前偏好初始化本地草稿
+  useEffect(() => {
+    if (!open) return;
+    const names = fields.map((f) => fieldNameOf(f));
+    const ordered = [...order.filter((name) => names.some((n) => n.toLowerCase() === name.toLowerCase()))];
+    for (const name of names) {
+      if (!ordered.some((n) => n.toLowerCase() === name.toLowerCase())) ordered.push(name);
+    }
+    setLocalOrder(ordered);
+    setLocalHidden(new Set(hidden.map((h) => h.toLowerCase())));
+  }, [open, fields, order, hidden]);
+
+  const labelOf = (name: string) => {
+    const field = fields.find((f) => fieldNameOf(f).toLowerCase() === name.toLowerCase());
+    return field ? fieldLabelOf(field) : name;
+  };
+
+  const isKey = (name: string) => {
+    const field = fields.find((f) => fieldNameOf(f).toLowerCase() === name.toLowerCase());
+    return field ? isPrimaryKeyField(field) : false;
+  };
+
+  const toggle = (name: string, visible: boolean) => {
+    setLocalHidden((prev) => {
+      const next = new Set(prev);
+      if (visible) next.delete(name.toLowerCase());
+      else next.add(name.toLowerCase());
+      return next;
+    });
+  };
+
+  const move = (index: number, delta: number) => {
+    setLocalOrder((prev) => {
+      const next = [...prev];
+      const target = index + delta;
+      if (target < 0 || target >= next.length) return prev;
+      const current = next[index]!;
+      next[index] = next[target]!;
+      next[target] = current;
+      return next;
+    });
+  };
+
+  const save = () => {
+    onSave({ order: localOrder, hidden: [...localHidden] });
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <Button variant="outline" size="sm" data-testid="column-setting-trigger" onClick={() => setOpen(true)}>
+        <Settings2 className="mr-1 h-4 w-4" />
+        {t('列设置')}
+      </Button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('列设置')}</DialogTitle>
+            <DialogDescription>{t('勾选需要显示的列，使用箭头调整顺序')}</DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-80 space-y-1 overflow-y-auto rounded-md border p-2">
+            {localOrder.map((name, index) => {
+              const key = isKey(name);
+              return (
+                <div key={name} className="flex items-center gap-2 rounded px-2 py-1 hover:bg-accent/60">
+                  <Checkbox
+                    checked={key || !localHidden.has(name.toLowerCase())}
+                    disabled={key}
+                    onCheckedChange={(value) => toggle(name, value === true)}
+                    aria-label={labelOf(name)}
+                  />
+                  <span className="flex-1 truncate text-sm">{labelOf(name)}</span>
+                  <span className="text-xs text-muted-foreground">{name}</span>
+                  <Button variant="ghost" size="icon" className="h-6 w-6" disabled={index === 0} onClick={() => move(index, -1)} title={t('上移')}>
+                    <ArrowUp className="h-3 w-3" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-6 w-6" disabled={index === localOrder.length - 1} onClick={() => move(index, 1)} title={t('下移')}>
+                    <ArrowDown className="h-3 w-3" />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+
+          <DialogFooter className="sm:justify-between">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                onReset();
+                setOpen(false);
+              }}
+            >
+              <RotateCcw className="mr-1 h-4 w-4" />
+              {t('恢复默认')}
+            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setOpen(false)}>{t('取消')}</Button>
+              <Button onClick={save}>{t('保存')}</Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
