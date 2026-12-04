@@ -252,7 +252,8 @@ export default function Login() {
   );
 
   const goOAuth = (provider: string) => {
-    window.location.href = `/Sso/Login/${provider}?r=${encodeURIComponent(redirect)}`;
+    const target = redirect.startsWith('http') ? redirect : `${window.location.origin}${redirect}`;
+    window.location.href = `/Sso/Login/${provider}?source=front-end&redirect_uri=${encodeURIComponent(target)}`;
   };
 
   const errorBox = error ? (
