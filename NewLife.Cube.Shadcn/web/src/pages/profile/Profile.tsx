@@ -126,6 +126,11 @@ export default function Profile() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
+      {/* 页面标题（对齐设计稿 account 页头） */}
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">{t('个人中心')}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t('账号信息与安全设置仅对当前账号生效')}</p>
+      </div>
       {/* 用户卡 */}
       <div className="flex flex-col items-center gap-4 rounded-lg border bg-card p-6 sm:flex-row sm:items-start">
         <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-2xl font-semibold">
@@ -136,7 +141,7 @@ export default function Profile() {
           <p className="mt-1 text-sm text-muted-foreground">{profile?.name || userInfo?.name}</p>
           <div className="mt-2 flex flex-wrap justify-center gap-1 sm:justify-start">
             <Badge variant={userInfo?.online ? 'default' : 'secondary'}>{userInfo?.online ? t('在线') : t('离线')}</Badge>
-            {roleText.split(' / ').filter(Boolean).map((role) => <Badge key={role} variant="outline">{role}</Badge>)}
+            {roleText.split(' / ').filter(Boolean).map((role) => <Badge key={role} variant="outline">{t(role)}</Badge>)}
           </div>
         </div>
         <div className="flex flex-col gap-2">
@@ -147,6 +152,28 @@ export default function Profile() {
             <LogOut className="mr-1 h-4 w-4" />{t('退出登录')}
           </Button>
         </div>
+      </div>
+
+      {/* 账号统计（G-01） */}
+      <div className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-4 sm:grid-cols-4">
+        {[
+          { label: t('登录次数'), value: String(profile?.logins ?? userInfo?.logins ?? '-') },
+          { label: t('最后登录'), value: String(profile?.lastLogin ?? userInfo?.lastLogin ?? '-') },
+          { label: t('登录地址'), value: String(profile?.lastLoginIP ?? userInfo?.lastLoginIP ?? '-') },
+          {
+            label: t('注册时间'),
+            // 后端空日期返回 0001-01-01，展示为占位符而非 0001 年
+            value: (() => {
+              const value = String(profile?.registerTime ?? userInfo?.registerTime ?? '');
+              return value && !value.startsWith('0001-') ? value : '—';
+            })(),
+          },
+        ].map((item) => (
+          <div key={item.label}>
+            <p className="text-xs text-muted-foreground">{item.label}</p>
+            <p className="truncate text-sm font-medium" title={item.value}>{item.value}</p>
+          </div>
+        ))}
       </div>
 
       {/* 基本资料 */}

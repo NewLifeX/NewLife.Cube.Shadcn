@@ -1,40 +1,50 @@
 /**
- * 动态实体页（列表 + 表单 + 详情）
+ * 动态实体页（C-01 列表 / D-01 表单 / D-06 配置页 / H-07 降级）
  *
  * 业务编排复用 `@newlifex/cube` 的 PageLogic（字段加载、分页、CRUD、权限、导入导出、图表），
- * 本组件只负责 shadcn 渲染与皮肤增强：
- * - 列设置（用户级持久化）、树形表格、开发操作（备份/还原/清空）
- * - 表格/图表视图切换、统计行、搜索栏、元数据自定义工具栏按钮
- * - AI 表单智能填充（fill_form 事件桥）
+ * 本组件负责 shadcn 渲染与皮肤增强：
+ * - 搜索区全控件（布尔/枚举/多选/日期/数值/地区/LOV/时长）
+ * - 表格全 ItemType、树形、列设置（显隐/顺序/固定列）、统计行、排序、行/批量操作
+ * - 导出 5 格式（带失败反馈）、导入单入口（Excel/Csv/Json/Xml/Zip）与结果面板
+ * - 开发操作（备份/还原/清空，二次确认 + 输入确认短语）
+ * - 单对象配置页分流、无 `/meta` 降级、403/404 状态页
+ * - AI 表单智能填充（fill_form 事件桥）、自定义工具栏与字段渲染器、preset
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
-  ChevronDown, ChevronRight, Download, Eye, Pencil, Plus, RefreshCw, Search, Trash2, Upload, Wrench,
+  ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, Eye, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, Wrench,
 } from 'lucide-react';
 import {
-  EXPORT_FORMATS, asRecord, formatCell, getFieldValue, normalizeChartList, resolveColumnAlign, resolveColumnWidth,
-  resolveModelKey, toggleListView, validateRequiredFields,
-  type FieldMapping, type ToolbarItem,
+  ApiError, EXPORT_FORMATS, asRecord, getFieldValue, hasPermissionAction, normalizeChartList, parsePermissionString,
+  resolveColumnAlign, resolveColumnWidth, toggleListView, type FieldError, type FieldMapping, type ToolbarItem,
 } from '@newlifex/cube';
 import { createPageStore } from '@newlifex/cube/zustand';
 import * as echarts from 'echarts';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import FieldInput from '@/components/FieldInput';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import ConfirmDialog from '@/components/ui/confirm-dialog';
+import FormPanel, { type FormMode } from '@/components/form/FormPanel';
+import SearchBar from '@/components/list/SearchBar';
+import CellValue, { preferredValue, rowClassNameOf } from '@/components/items/CellValue';
 import ColumnSetting from '@/components/list/ColumnSetting';
-import { applyColumnPrefs, clearColumnPrefs, fieldNameOf, loadColumnPrefs, saveColumnPrefs, visibleFields } from '@/lib/columnPrefs';
+import ConfigPage from '@/pages/dynamic/ConfigPage';
+import { EmptyState, ForbiddenPage, LoadingPage, NotFoundPage, UnsupportedPage } from '@/pages/status/StatusPages';
+import { applyColumnPrefs, clearColumnPrefs, fieldNameOf, loadColumnPrefs, saveColumnPrefs, visibleFields, type ColumnPrefs } from '@/lib/columnPrefs';
 import { buildTreeRows, collectExpandableKeys, detectTreeField, flattenTreeRows } from '@/lib/treeData';
+import { resolveTreeLabelField } from '@/lib/treeSelect';
+import type { TreeSelectContext } from '@/components/items/TreeSelect';
+import { buildSubmitData, formatStatValue } from '@/lib/fieldControls';
 import { subscribeAiFill } from '@/lib/aiFill';
 import { clearAiListQuery, setAiListQuery } from '@/lib/aiContext';
-import { translate } from '@/lib/i18n';
+import { getCellRenderer, getPageComponent, getToolbarRenderer } from '@/lib/renderers';
+import { toast } from '@/lib/toast';
 import { useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
-import { toast } from '@/lib/toast';
+import { useMenuStore } from '@/stores/menu';
 import api from '@/api';
 
 /** 仅保留有值的查询参数 */
@@ -48,9 +58,55 @@ function compact(values: Record<string, unknown>): Record<string, unknown> {
   return result;
 }
 
+/** 导出格式 → 文件扩展名 */
+const EXPORT_EXT: Record<string, string> = { Excel: 'xlsx', Csv: 'csv', Json: 'json', Xml: 'xml', Zip: 'zip' };
+
+/** 导入失败行（后端 C-07 逐行明细） */
+interface ImportRowError {
+  row: number;
+  message: string;
+  sheet: string;
+}
+
+/** 导入结果报告 */
+interface ImportReport {
+  total: number;
+  success: number;
+  invalid: number;
+  failed: number;
+  errors: ImportRowError[];
+}
+
+/** 归一化后端导入报告，缺失字段按 0/空处理，兼容旧版只回 message 的响应 */
+function normalizeImportReport(data: unknown): ImportReport {
+  const source = (data ?? {}) as Record<string, unknown>;
+  const rawErrors = Array.isArray(source.errors) ? (source.errors as Array<Record<string, unknown>>) : [];
+  const errors = rawErrors.map((item) => ({
+    row: Number(item.row ?? 0) || 0,
+    message: String(item.message ?? ''),
+    sheet: item.sheet == null ? '' : String(item.sheet),
+  }));
+  return {
+    total: Number(source.total ?? 0) || 0,
+    success: Number(source.success ?? 0) || 0,
+    invalid: Number(source.invalid ?? 0) || 0,
+    failed: Number(source.failed ?? errors.length) || 0,
+    errors,
+  };
+}
+
+/** 单元格转 Csv：含逗号/引号/换行时加引号并转义 */
+function csvCell(value: unknown): string {
+  const text = String(value ?? '');
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** 元数据加载状态 */
+type MetaState = 'loading' | 'ready' | 'notFound' | 'forbidden' | 'failed' | 'unsupported';
+
 export default function DynamicPage() {
   const location = useLocation();
-  const type = location.pathname;
+  const routePath = location.pathname;
   const t = useT();
   const userInfo = useUserStore((s) => s.userInfo);
 
@@ -59,77 +115,144 @@ export default function DynamicPage() {
     () =>
       createPageStore(
         api,
-        type,
+        routePath,
         20,
-        () => useUserStore.getState().getMenuPermission(type),
+        () => useUserStore.getState().getMenuPermission(routePath),
         () => useUserStore.getState().userInfo?.permission,
         () => useUserStore.getState().userInfo?.isSystemAdmin === true,
       ),
-    [type],
+    [routePath],
   );
   const page = usePage();
+  const CustomPage = useMemo(() => getPageComponent(routePath), [routePath]);
 
+  const [metaState, setMetaState] = useState<MetaState>('loading');
+  const [metaError, setMetaError] = useState('');
   const [searchForm, setSearchForm] = useState<Record<string, unknown>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<'table' | 'chart'>('table');
   const [chartOptions, setChartOptions] = useState<Record<string, unknown>[]>([]);
   const chartRefs = useRef<(HTMLDivElement | null)[]>([]);
   const chartInstances = useRef<echarts.ECharts[]>([]);
+  const [sort, setSort] = useState<{ field: string; desc: boolean } | null>(null);
 
   // 列偏好
   const [columnOrder, setColumnOrder] = useState<string[]>([]);
   const [columnHidden, setColumnHidden] = useState<string[]>([]);
+  const [columnFixed, setColumnFixed] = useState<Record<string, 'left' | 'right'>>({});
 
   // 表单/详情
   const [formOpen, setFormOpen] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
+  const [formMode, setFormMode] = useState<FormMode>('add');
   const [formModel, setFormModel] = useState<Record<string, unknown>>({});
-  const [formError, setFormError] = useState('');
+  const [formErrors, setFormErrors] = useState<FieldError[]>([]);
+  const [formGeneralError, setFormGeneralError] = useState('');
+  const [recordId, setRecordId] = useState<number>(0);
   const [submitting, setSubmitting] = useState(false);
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [detailModel, setDetailModel] = useState<Record<string, unknown>>({});
 
   // 树形
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   // 二次确认
-  const [confirmState, setConfirmState] = useState<{ message: string; action: () => void | Promise<void> } | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmText?: string;
+    requireText?: string;
+    danger?: boolean;
+    action: () => void | Promise<void>;
+  } | null>(null);
+  const [confirmValue, setConfirmValue] = useState('');
+  const [confirmLoading, setConfirmLoading] = useState(false);
+
+  // 导入结果
+  const [importResult, setImportResult] = useState<{ ok: boolean; message: string; file: string; report: ImportReport } | null>(null);
+
   const searchRef = useRef<Record<string, unknown>>({});
   const importRef = useRef<HTMLInputElement>(null);
-
   const userKey = userInfo?.id ?? userInfo?.name;
 
+  /** 搜索/排序参数合并 */
+  const queryParams = useCallback(
+    (extra?: Record<string, unknown>) => ({
+      ...searchRef.current,
+      ...(sort ? { sort: sort.field, desc: sort.desc } : {}),
+      ...extra,
+    }),
+    [sort],
+  );
+
+  const loadData = useCallback(
+    (extra?: Record<string, unknown>) => usePage.getState().loadData(queryParams(extra)).catch(() => {}),
+    [queryParams, usePage],
+  );
+
+  // 初始化：字段 → 数据 → 列偏好
   useEffect(() => {
     setSearchForm({});
     setSelected(new Set());
     setViewMode('table');
     setChartOptions([]);
-    clearAiListQuery(type);
-    const prefs = loadColumnPrefs(type, userKey);
+    setSort(null);
+    setMetaState('loading');
+    setMetaError('');
+    clearAiListQuery(routePath);
+    const prefs = loadColumnPrefs(routePath, userKey);
     setColumnOrder(prefs?.order ?? []);
     setColumnHidden(prefs?.hidden ?? []);
-    usePage.getState().loadFields().catch(() => {});
-    // 初次进入按默认分页加载
-    usePage.getState().loadData({}).catch(() => {});
+    setColumnFixed(prefs?.fixed ?? {});
+    searchRef.current = {};
+
+    let cancelled = false;
+    void (async () => {
+      if (getPageComponent(routePath)) return;
+      try {
+        await usePage.getState().loadFields();
+        if (cancelled) return;
+        const state = usePage.getState();
+        if (!state.listFields.length && !state.addFields.length && !state.editFields.length) {
+          setMetaState('unsupported');
+          return;
+        }
+        setMetaState('ready');
+        if (state.listFields.length) await usePage.getState().loadData({}).catch(() => {});
+      } catch (err) {
+        if (cancelled) return;
+        const apiError = err as ApiError;
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (apiError?.code === 404 || status === 404) setMetaState('notFound');
+        else if (apiError?.code === 403 || status === 403) setMetaState('forbidden');
+        else {
+          setMetaState('failed');
+          setMetaError((err as Error)?.message || t('加载失败'));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, userKey]);
+  }, [routePath, userKey]);
 
   // AI 智能填充：合并到表单并打开弹窗
-  useEffect(() => {
-    return subscribeAiFill((values) => {
-      if (!values || !Object.keys(values).length) return false;
-      setFormModel((prev) => ({ ...prev, ...values }));
-      setIsEdit(false);
-      setFormError('');
-      setFormOpen(true);
-      return true;
-    });
-  }, []);
+  useEffect(
+    () =>
+      subscribeAiFill((values) => {
+        if (!values || !Object.keys(values).length) return false;
+        setFormModel((prev) => ({ ...prev, ...values }));
+        setFormMode('add');
+        setFormErrors([]);
+        setFormGeneralError('');
+        setFormOpen(true);
+        return true;
+      }),
+    [],
+  );
 
   const allListFields = page.listFields;
   const appliedFields = useMemo(
-    () => applyColumnPrefs(allListFields, columnOrder.length || columnHidden.length ? { order: columnOrder, hidden: columnHidden } : null),
-    [allListFields, columnOrder, columnHidden],
+    () => applyColumnPrefs(allListFields, columnOrder.length || columnHidden.length || Object.keys(columnFixed).length ? { order: columnOrder, hidden: columnHidden, fixed: columnFixed } : null),
+    [allListFields, columnOrder, columnHidden, columnFixed],
   );
   const listFields = useMemo(() => visibleFields(appliedFields), [appliedFields]);
 
@@ -138,7 +261,6 @@ export default function DynamicPage() {
     if (page.preset?.treeBy === false) return undefined;
     if (typeof page.preset?.treeBy === 'string') return page.preset.treeBy;
     const explicit = asRecord(page.pageSetting).tree === true;
-    // 后端声明树形时，父字段可能只在表单字段里（列表未下发），合并后再识别
     const candidates = explicit ? [...allListFields, ...page.addFields, ...page.editFields] : allListFields;
     return detectTreeField(candidates, pkField);
   }, [page.preset, page.pageSetting, allListFields, page.addFields, page.editFields, pkField]);
@@ -147,6 +269,58 @@ export default function DynamicPage() {
     () => (treeField ? buildTreeRows(page.tableData as Record<string, unknown>[], pkField, treeField) : []),
     [treeField, page.tableData, pkField],
   );
+
+  // 展开按钮所在列：优先父字段列；父字段被列设置隐藏时退回名称列或首个可见列，保证树形仍可展开
+  const treeToggleField = useMemo(() => {
+    if (!treeField) return undefined;
+    const names = listFields.map((field) => fieldNameOf(field));
+    const parent = names.find((name) => name.toLowerCase() === treeField.toLowerCase());
+    if (parent) return parent;
+    const label = resolveTreeLabelField(treeRows as Record<string, unknown>[], pkField);
+    return names.find((name) => name.toLowerCase() === label.toLowerCase()) ?? names[0];
+  }, [treeField, listFields, treeRows, pkField]);
+
+  // 父级选择需要完整树：列表分页只有当前页，这里单独拉取一次（不改动表格数据）
+  const [treeSourceRows, setTreeSourceRows] = useState<Record<string, unknown>[]>([]);
+  useEffect(() => {
+    if (!treeField) {
+      setTreeSourceRows([]);
+      return;
+    }
+    let cancelled = false;
+    void api.page
+      .getList(routePath, { pageSize: 500 })
+      .then((res) => {
+        if (!cancelled) setTreeSourceRows(Array.isArray(res.data) ? (res.data as Record<string, unknown>[]) : []);
+      })
+      .catch(() => {
+        if (!cancelled) setTreeSourceRows([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [treeField, routePath]);
+
+  const formTreeRows = useMemo(
+    () =>
+      treeField
+        ? buildTreeRows(treeSourceRows.length ? treeSourceRows : (page.tableData as Record<string, unknown>[]), pkField, treeField)
+        : [],
+    [treeField, treeSourceRows, page.tableData, pkField],
+  );
+
+  // 表单父级字段的树选择上下文：编辑时排除自身分支
+  const formRecordKey = formMode === 'edit' ? String(getFieldValue(formModel as Record<string, unknown>, pkField) ?? '') : '';
+  const formTree = useMemo<TreeSelectContext | undefined>(() => {
+    if (!treeField || !formTreeRows.length) return undefined;
+    return {
+      rows: formTreeRows,
+      keyField: pkField,
+      parentField: treeField,
+      labelField: resolveTreeLabelField(formTreeRows as Record<string, unknown>[], pkField),
+      excludeKey: formRecordKey || undefined,
+    };
+  }, [treeField, formTreeRows, pkField, formRecordKey]);
 
   useEffect(() => {
     if (treeField && treeRows.length) setExpanded(collectExpandableKeys(treeRows, pkField));
@@ -157,38 +331,6 @@ export default function DynamicPage() {
     return flattenTreeRows(treeRows, expanded, pkField);
   }, [treeField, page.tableData, treeRows, expanded, pkField]);
 
-  /** 当前搜索条件（提交给接口的已压缩版本） */
-  const doSearch = useCallback(() => {
-    const params = compact(searchForm);
-    searchRef.current = params;
-    setAiListQuery(type, params);
-    usePage.getState().setPagination(1);
-    usePage.getState().loadData(params).catch(() => {});
-  }, [searchForm, type, usePage]);
-
-  const resetSearch = () => {
-    setSearchForm({});
-    searchRef.current = {};
-    clearAiListQuery(type);
-    usePage.getState().setPagination(1);
-    usePage.getState().loadData({}).catch(() => {});
-  };
-
-  const reload = useCallback(() => {
-    usePage.getState().loadData(searchRef.current).catch(() => {});
-  }, [usePage]);
-
-  const changePage = (pageIndex: number, pageSize?: number) => {
-    usePage.getState().setPagination(pageIndex, pageSize ?? page.pagination.pageSize);
-    usePage.getState().loadData(searchRef.current).catch(() => {});
-  };
-
-  const changePageSize = (size: number) => {
-    // setPagination 同时更新页码与每页大小，回到第一页
-    usePage.getState().setPagination(1, size);
-    usePage.getState().loadData(searchRef.current).catch(() => {});
-  };
-
   // 图表视图：加载并渲染
   const switchView = async (mode: 'table' | 'chart') => {
     setViewMode(toggleListView(mode));
@@ -197,9 +339,13 @@ export default function DynamicPage() {
   useEffect(() => {
     if (viewMode !== 'chart') return;
     let cancelled = false;
-    usePage.getState().loadChart().then((data) => {
-      if (!cancelled) setChartOptions(normalizeChartList(data));
-    }).catch(() => setChartOptions([]));
+    usePage
+      .getState()
+      .loadChart()
+      .then((data) => {
+        if (!cancelled) setChartOptions(normalizeChartList(data));
+      })
+      .catch(() => setChartOptions([]));
     return () => {
       cancelled = true;
     };
@@ -230,6 +376,10 @@ export default function DynamicPage() {
 
   // 选中
   const keyOf = (row: Record<string, unknown>) => String(getFieldValue(row, pkField) ?? '');
+  const isDeletedRow = (row: Record<string, unknown>) => {
+    const value = getFieldValue(row, 'deleted');
+    return value === true || value === 1 || value === '1' || value === 'true';
+  };
   const toggleSelect = (key: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -245,18 +395,22 @@ export default function DynamicPage() {
 
   // CRUD
   const openAdd = () => {
-    setIsEdit(false);
+    setFormMode('add');
+    setRecordId(0);
     setFormModel({});
-    setFormError('');
+    setFormErrors([]);
+    setFormGeneralError('');
     setFormOpen(true);
   };
   const openEdit = async (row: Record<string, unknown>) => {
     try {
       const id = getFieldValue(row, pkField) as string | number;
       const data = await usePage.getState().getDetail(id);
-      setIsEdit(true);
+      setFormMode('edit');
+      setRecordId(Number(id) || 0);
       setFormModel({ ...(data as Record<string, unknown>) });
-      setFormError('');
+      setFormErrors([]);
+      setFormGeneralError('');
       setFormOpen(true);
     } catch (err) {
       toast.error((err as Error)?.message || t('加载失败'));
@@ -266,31 +420,39 @@ export default function DynamicPage() {
     try {
       const id = getFieldValue(row, pkField) as string | number;
       const data = await usePage.getState().getDetail(id);
-      setDetailModel((data as Record<string, unknown>) ?? {});
-      setDetailOpen(true);
+      setFormMode('detail');
+      setRecordId(Number(id) || 0);
+      setFormModel({ ...((data as Record<string, unknown>) ?? {}) });
+      setFormOpen(true);
     } catch (err) {
       toast.error((err as Error)?.message || t('加载失败'));
     }
   };
 
-  const formFields = isEdit ? page.editFields : page.addFields;
-
-  const submitForm = async () => {
-    const invalid = validateRequiredFields(formFields, formModel);
-    if (invalid.length) {
-      setFormError(invalid.map((item) => item.message).join('；'));
-      return;
-    }
-    setFormError('');
+  const doSubmit = async (keepOpen = false, override?: Record<string, unknown>) => {
+    const model = override ?? formModel;
     setSubmitting(true);
+    setFormErrors([]);
+    setFormGeneralError('');
     try {
-      if (isEdit) await usePage.getState().update(formModel);
-      else await usePage.getState().add(formModel);
+      const fields = formMode === 'edit'
+        ? (page.editFields.length ? page.editFields : page.addFields)
+        : (page.addFields.length ? page.addFields : page.editFields);
+      // 控件输出字符串，提交前按字段类型规范化（数值/枚举/映射键），否则后端模型绑定失败
+      const payload = buildSubmitData(fields, model, pkField, formMode === 'edit');
+      if (formMode === 'edit') await usePage.getState().update(payload);
+      else await usePage.getState().add(payload);
       toast.success(t('保存成功'));
-      setFormOpen(false);
-      reload();
+      if (keepOpen) {
+        setFormModel({});
+      } else {
+        setFormOpen(false);
+      }
+      loadData();
     } catch (err) {
-      setFormError((err as Error)?.message || t('保存失败请检查表单'));
+      const apiError = err as ApiError;
+      if (apiError?.fieldErrors?.length) setFormErrors(apiError.fieldErrors);
+      setFormGeneralError(apiError?.message || t('保存失败请检查表单'));
     } finally {
       setSubmitting(false);
     }
@@ -298,47 +460,137 @@ export default function DynamicPage() {
 
   const removeRow = (row: Record<string, unknown>) => {
     const id = getFieldValue(row, pkField) as string | number;
+    const label = getFieldValue(row, 'name') ?? getFieldValue(row, 'Name') ?? getFieldValue(row, 'title') ?? id;
+    setConfirmValue('');
     setConfirmState({
-      message: `${t('确认删除')} ${getFieldValue(row, 'name') ?? id}？`,
+      title: t('确认删除'),
+      message: `${t('确认删除')} ${label}？`,
+      danger: true,
+      confirmText: t('删除'),
       action: async () => {
         await usePage.getState().remove(id);
         toast.success(t('删除成功'));
-        reload();
+        loadData();
       },
     });
+  };
+
+  const restoreRow = async (row: Record<string, unknown>) => {
+    const id = getFieldValue(row, pkField) as string | number;
+    try {
+      await usePage.getState().restore(id);
+      toast.success(t('恢复成功'));
+      loadData();
+    } catch (err) {
+      toast.error((err as Error)?.message || t('操作失败'));
+    }
   };
 
   const removeSelected = () => {
     if (!selected.size) return;
+    setConfirmValue('');
     setConfirmState({
+      title: t('删除选中'),
       message: t('确定删除选中的 {0} 条记录吗？', selected.size),
+      danger: true,
+      confirmText: t('删除'),
       action: async () => {
         await usePage.getState().deleteSelect([...selected]);
         toast.success(t('删除成功'));
         setSelected(new Set());
-        reload();
+        loadData();
       },
     });
   };
 
+  /** 批量启用/停用（/enableSelect、/disableSelect） */
+  const setEnabledSelected = async (enable: boolean) => {
+    if (!selected.size) return;
+    try {
+      await api.client.post(`${routePath}/${enable ? 'enableSelect' : 'disableSelect'}`, { keys: [...selected].join(',') });
+      toast.success(enable ? t('批量启用成功') : t('批量停用成功'));
+      setSelected(new Set());
+      loadData();
+    } catch (err) {
+      toast.error((err as Error)?.message || t('操作失败'));
+    }
+  };
+
+  /** 导出：带鉴权下载 + 失败提示；沿用当前查询条件，导出结果与列表一致 */
+  const exportFile = async (format: string) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(searchRef.current)) {
+      if (value === null || value === undefined || value === '') continue;
+      params.append(key, String(value));
+    }
+    const query = params.toString();
+    const url = usePage.getState().getExportUrl(format) + (query ? `&${query}` : '');
+    try {
+      const token = api.tokenManager.getToken();
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+      const contentType = res.headers.get('content-type') ?? '';
+      const disposition = res.headers.get('content-disposition') ?? '';
+      // Json 导出本身就是 application/json，只有缺少下载文件名时才按业务错误信封处理
+      if (contentType.includes('application/json') && !/attachment/i.test(disposition)) {
+        const body = (await res.json()) as { message?: string };
+        throw new Error(body?.message || t('导出失败'));
+      }
+      const blob = await res.blob();
+      const matched = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+      const name = matched?.[1] ? decodeURIComponent(matched[1]) : `${page.entity?.name || 'data'}_${Date.now()}.${EXPORT_EXT[format] ?? 'dat'}`;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      toast.success(t('导出成功'));
+    } catch (err) {
+      toast.error((err as Error)?.message || t('导出失败'));
+    }
+  };
+
+  /** 导入：单入口自动识别格式 */
   const doImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    setImportResult(null);
     try {
-      await usePage.getState().importFile(file);
-      toast.success(t('导入成功'));
-      reload();
+      const res = await usePage.getState().importFile(file);
+      const message = res?.message || t('导入成功');
+      setImportResult({ ok: true, message, file: file.name, report: normalizeImportReport(res?.data) });
+      toast.success(message);
+      loadData();
     } catch (err) {
-      toast.error((err as Error)?.message || t('导入失败'));
+      const message = (err as Error)?.message || t('导入失败');
+      setImportResult({ ok: false, message, file: file.name, report: normalizeImportReport(null) });
+      toast.error(message);
     }
+  };
+
+  /** 下载失败行 Csv（带 BOM，便于 Excel 打开） */
+  const downloadImportErrors = () => {
+    const errors = importResult?.report.errors ?? [];
+    if (!errors.length) return;
+    const header = [t('行号'), t('来源'), t('原因')].map(csvCell).join(',');
+    const lines = errors.map((item) => [item.row, item.sheet, item.message].map(csvCell).join(','));
+    const blob = new Blob([`\uFEFF${[header, ...lines].join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${importResult?.file.replace(/\.[^.]+$/, '') || 'import'}_errors.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
   };
 
   /** 开发操作：备份/还原/备份导出/清空 */
   const develop = async (act: 'Backup' | 'Restore' | 'BackupAndExport' | 'Clear') => {
     try {
       if (act === 'BackupAndExport') {
-        const res = await api.client.get(`${type}/Develop`, { params: { act }, responseType: 'blob' });
+        const res = await api.client.get(`${routePath}/Develop`, { params: { act }, responseType: 'blob' });
         const blob = new Blob([res.data as BlobPart], { type: 'application/gzip' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -349,19 +601,12 @@ export default function DynamicPage() {
         toast.success(t('导出文件'));
         return;
       }
-      await api.client.get(`${type}/Develop`, { params: { act } });
+      await api.client.get(`${routePath}/Develop`, { params: { act } });
       toast.success(act === 'Clear' ? t('删除成功') : t('保存成功'));
-      reload();
+      loadData();
     } catch (err) {
       toast.error((err as Error)?.message || t('修改失败'));
     }
-  };
-
-  const clearTable = () => {
-    setConfirmState({
-      message: t('确定清空数据表全部数据吗？此操作不可恢复！'),
-      action: async () => develop('Clear'),
-    });
   };
 
   /** 元数据自定义按钮 */
@@ -377,105 +622,199 @@ export default function DynamicPage() {
         const form = new FormData();
         form.append('file', file);
         for (const [key, value] of Object.entries(payload)) form.append(key, String(value ?? ''));
-        const url = item.url || `${type}/${item.action ?? item.name}`;
+        const url = item.url || `${routePath}/${item.action ?? item.name}`;
         await api.client.request({ url, method: item.method || 'POST', data: form });
       } else if (item.kind === 'request') {
-        const url = item.url || `${type}/${item.action ?? item.name}`;
+        const url = item.url || `${routePath}/${item.action ?? item.name}`;
         await api.client.request({ url, method: item.method || 'GET', params: payload });
       }
       toast.success(t('操作成功'));
-      reload();
+      loadData();
     } catch (err) {
       toast.error((err as Error)?.message || t('操作失败'));
     }
   };
 
-  const saveColumns = (prefs: { order: string[]; hidden: string[] }) => {
+  const saveColumns = (prefs: ColumnPrefs) => {
     setColumnOrder(prefs.order);
     setColumnHidden(prefs.hidden);
-    saveColumnPrefs(type, prefs, userKey);
+    setColumnFixed(prefs.fixed ?? {});
+    saveColumnPrefs(routePath, prefs, userKey);
     toast.success(t('保存成功'));
   };
 
   const resetColumns = () => {
     setColumnOrder([]);
     setColumnHidden([]);
-    clearColumnPrefs(type, userKey);
+    setColumnFixed({});
+    clearColumnPrefs(routePath, userKey);
     toast.success(t('恢复默认'));
   };
 
+  const toggleSort = (field: string) => {
+    setSort((prev) => {
+      if (!prev || prev.field !== field) return { field, desc: false };
+      if (!prev.desc) return { field, desc: true };
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    if (metaState !== 'ready') return;
+    usePage.getState().setPagination(1);
+    loadData();
+    // 排序变化时从第一页重新查询
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sort]);
+
+  // ── 分流：自定义页 / 配置页 / 状态页 ──
+  if (CustomPage) return <CustomPage />;
+  if (metaState === 'loading') return <LoadingPage label={t('正在加载页面与元数据…')} />;
+  if (metaState === 'notFound') {
+    // 菜单里存在的地址却没有 /meta，说明是接口型控制器：给说明页而不是 404
+    const inMenu = !!useMenuStore.getState().findMenu(routePath);
+    return inMenu ? (
+      <UnsupportedPage reason="interfaceOnly" path={routePath} detail={t('接口返回 404：{0}', routePath)} />
+    ) : (
+      <NotFoundPage detail={t('接口返回 404：{0}', routePath)} />
+    );
+  }
+  if (metaState === 'forbidden') return <ForbiddenPage />;
+  if (metaState === 'failed') return <UnsupportedPage reason="loadFailed" path={routePath} detail={metaError} onRetry={() => window.location.reload()} />;
+  if (metaState === 'unsupported') return <UnsupportedPage reason="noMeta" path={routePath} />;
+
+  const isConfigPage = !page.listFields.length && (page.addFields.length > 0 || page.editFields.length > 0);
+  if (isConfigPage) return <ConfigPage type={routePath} title={page.entity?.displayName || routePath} />;
+
+  // 查看权限：菜单存在但无查看位时直接 403，不渲染空表
+  const permissionMap = parsePermissionString(userInfo?.permission);
+  const menuId = page.pageSetting?.menuId;
+  const detailAllowed = userInfo?.isSystemAdmin ? true : hasPermissionAction(permissionMap, menuId, 1);
+  if (detailAllowed === false) return <ForbiddenPage />;
+
   const totalPages = Math.max(1, Math.ceil(page.pagination.totalCount / Math.max(1, page.pagination.pageSize)));
   const hasSearch = Object.keys(searchRef.current).length > 0;
-  const title = page.entity?.displayName || type.split('/').filter(Boolean).pop() || '';
+  const title = page.entity?.displayName || routePath.split('/').filter(Boolean).pop() || '';
+
+  const doSearch = () => {
+    const params = compact(searchForm);
+    searchRef.current = params;
+    setAiListQuery(routePath, params);
+    usePage.getState().setPagination(1);
+    loadData();
+  };
+
+  const resetSearch = () => {
+    setSearchForm({});
+    searchRef.current = {};
+    clearAiListQuery(routePath);
+    usePage.getState().setPagination(1);
+    loadData();
+  };
+
+  const changePage = (pageIndex: number, pageSize?: number) => {
+    usePage.getState().setPagination(pageIndex, pageSize ?? page.pagination.pageSize);
+    loadData();
+  };
+
+  const renderCell = (row: Record<string, unknown>, mapping: FieldMapping) => {
+    const renderer = getCellRenderer(asRecord(mapping.field).view as string | undefined);
+    if (renderer) return renderer({ mapping, row, value: preferredValue(mapping, row) });
+    return <CellValue mapping={mapping} row={row} />;
+  };
+
+  const batchActions = page.toolbar.filter((item) => item.requiresSelection || (item.include ?? []).some((key) => key.toLowerCase() === 'keys'));
+  const hasEnableField = allListFields.some((field) => fieldNameOf(field).toLowerCase() === 'enable');
 
   return (
     <div className="space-y-3" data-testid="entity-page">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">{title}</h1>
-        <div className="flex items-center gap-2">
-          <ColumnSetting
-            fields={allListFields}
-            order={columnOrder}
-            hidden={columnHidden}
-            onSave={saveColumns}
-            onReset={resetColumns}
-          />
+        <div className="min-w-0">
+          <h1 className="truncate text-lg font-semibold">{title}</h1>
+          <p className="text-xs text-muted-foreground">
+            {t('共 {0} 条', page.pagination.totalCount)}
+            {page.pageSetting?.isReadOnly ? ` · ${t('只读')}` : ''}
+            {treeField ? ` · ${t('树形')}` : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <ColumnSetting fields={allListFields} order={columnOrder} hidden={columnHidden} fixed={columnFixed} onSave={saveColumns} onReset={resetColumns} />
           <Button variant="outline" size="sm" onClick={() => void switchView(viewMode)}>
             {viewMode === 'table' ? t('图表') : t('表格')}
           </Button>
-          <Button variant="ghost" size="icon" onClick={reload} title={t('刷新')}>
+          <Button variant="ghost" size="icon" onClick={() => loadData()} title={t('刷新')}>
             <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      {/* 搜索栏 */}
       {page.searchFields.length > 0 && (
-        <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3" data-testid="search-bar">
-          {page.searchFields.map((field) => (
-            <div key={fieldNameOf(field)} className="min-w-40 flex-1 sm:max-w-56">
-              <FieldInput
-                mapping={field}
-                value={searchForm[resolveModelKey(field.field, searchForm)] ?? ''}
-                onChange={(value) => setSearchForm((prev) => ({ ...prev, [resolveModelKey(field.field, prev)]: value }))}
-              />
-            </div>
-          ))}
-          <div className="flex gap-2">
-            <Button size="sm" onClick={doSearch}><Search className="mr-1 h-3.5 w-3.5" />{t('搜索')}</Button>
-            <Button variant="ghost" size="sm" onClick={resetSearch}>{t('重置')}</Button>
-          </div>
-        </div>
+        <SearchBar
+          fields={page.searchFields}
+          values={searchForm}
+          onChange={(name, value) => setSearchForm((prev) => ({ ...prev, [name]: value }))}
+          onSearch={doSearch}
+          onReset={resetSearch}
+          loading={page.loading}
+        />
       )}
 
       {/* 工具栏 */}
       <div className="flex flex-wrap items-center gap-2">
-        {page.canAdd && (
-          <Button size="sm" data-testid="add-button" onClick={openAdd}><Plus className="mr-1 h-3.5 w-3.5" />{t('新增')}</Button>
-        )}
-        {page.canDelete && selected.size > 0 && (
-          <Button variant="destructive" size="sm" onClick={removeSelected}>
-            <Trash2 className="mr-1 h-3.5 w-3.5" />{t('删除选中')} ({selected.size})
+        {page.canAdd && !page.pageSetting?.isReadOnly && (
+          <Button size="sm" data-testid="add-button" onClick={openAdd}>
+            <Plus className="mr-1 h-3.5 w-3.5" />{t('新增')}
           </Button>
         )}
+        {page.canImport && (
+          <Button variant="outline" size="sm" onClick={() => importRef.current?.click()}>
+            <Upload className="mr-1 h-3.5 w-3.5" />{t('导入')}
+          </Button>
+        )}
+        {page.canExport && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm">
+                <Download className="mr-1 h-3.5 w-3.5" />{t('导出')}<ChevronDown className="ml-1 h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {EXPORT_FORMATS.map((format) => (
+                <DropdownMenuItem key={format.key} onClick={() => void exportFile(format.key)}>
+                  <Download className="mr-2 h-3.5 w-3.5" />{t(format.label)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
 
-        {/* 后端声明的自定义按钮 */}
-        {page.toolbar.map((item) => {
-          if (item.kind === 'custom') return null;
-          const needKeys = item.requiresSelection || (item.include ?? []).some((key) => key.toLowerCase() === 'keys');
-          const disabled = needKeys && selected.size === 0;
-          if (item.kind === 'link') {
-            const href = item.url ?? '#';
+        {/* 后端声明的自定义按钮（非批量） */}
+        {page.toolbar.filter((item) => !batchActions.includes(item)).map((item) => {
+          if (item.kind === 'custom') {
+            const Renderer = getToolbarRenderer(item.renderer);
+            if (Renderer) {
+              return <Renderer key={item.name} item={item} selected={[...selected]} run={() => void runMetaAction(item)} />;
+            }
             return (
-              <Button key={item.name} variant="outline" size="sm" disabled={disabled} asChild>
-                <a href={href} target={item.target || '_self'} rel="noopener noreferrer">{item.displayName || item.name}</a>
+              <Button key={item.name} variant="outline" size="sm" onClick={() => void runMetaAction(item)}>
+                {item.displayName || item.name}
+              </Button>
+            );
+          }
+          if (item.kind === 'link') {
+            return (
+              <Button key={item.name} variant="outline" size="sm" asChild>
+                <a href={item.url ?? '#'} target={item.target || '_self'} rel="noopener noreferrer">{item.displayName || item.name}</a>
               </Button>
             );
           }
           if (item.kind === 'upload') {
             return (
-              <span key={item.name}>
-                <Button variant="outline" size="sm" disabled={disabled} onClick={() => {
+              <Button
+                key={item.name}
+                variant="outline"
+                size="sm"
+                onClick={() => {
                   const input = document.createElement('input');
                   input.type = 'file';
                   input.accept = item.accept ?? '';
@@ -484,17 +823,22 @@ export default function DynamicPage() {
                     if (file) void runMetaAction(item, file);
                   };
                   input.click();
-                }}>
-                  <Upload className="mr-1 h-3.5 w-3.5" />{item.displayName || item.name}
-                </Button>
-              </span>
+                }}
+              >
+                <Upload className="mr-1 h-3.5 w-3.5" />{item.displayName || item.name}
+              </Button>
             );
           }
           return (
-            <Button key={item.name} variant="outline" size="sm" disabled={disabled} onClick={() => {
-              if (item.confirm && !window.confirm(item.confirm)) return;
-              void runMetaAction(item);
-            }}>
+            <Button
+              key={item.name}
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (item.confirm && !window.confirm(item.confirm)) return;
+                void runMetaAction(item);
+              }}
+            >
               {item.displayName || item.name}
             </Button>
           );
@@ -502,48 +846,69 @@ export default function DynamicPage() {
 
         <div className="flex-1" />
 
-        {/* 高级菜单：导出/导入 → 删除 → 开发 */}
+        {/* 高级菜单：删除全部 → 开发 */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">{t('高级')} <ChevronDown className="ml-1 h-3.5 w-3.5" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {page.canExport && EXPORT_FORMATS.map((format) => (
-              <DropdownMenuItem key={format.key} onClick={() => window.open(usePage.getState().getExportUrl(format.key), '_blank')}>
-                <Download className="mr-2 h-3.5 w-3.5" />{t(format.label)}
-              </DropdownMenuItem>
-            ))}
-            {page.canImport && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => importRef.current?.click()}>
-                  <Upload className="mr-2 h-3.5 w-3.5" />{t('导入')}
-                </DropdownMenuItem>
-              </>
-            )}
             {page.canDelete && hasSearch && (
               <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive" onClick={() => setConfirmState({
-                  message: t('确定删除当前筛选条件下的全部数据吗？'),
-                  action: async () => {
-                    await usePage.getState().deleteAll(searchRef.current);
-                    toast.success(t('删除成功'));
-                    reload();
-                  },
-                })}>
+                <DropdownMenuItem
+                  className="text-destructive"
+                  onClick={() => {
+                    setConfirmValue('');
+                    setConfirmState({
+                      title: t('删除全部'),
+                      message: t('确定删除当前筛选条件下的全部数据吗？'),
+                      danger: true,
+                      confirmText: t('删除'),
+                      action: async () => {
+                        await usePage.getState().deleteAll(searchRef.current);
+                        toast.success(t('删除成功'));
+                        loadData();
+                      },
+                    });
+                  }}
+                >
                   <Trash2 className="mr-2 h-3.5 w-3.5" />{t('删除全部')}
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
               </>
             )}
             {page.canDevelop && (
               <>
-                <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => void develop('Backup')}>{t('备份')}</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void develop('Restore')}>{t('还原')}</DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setConfirmValue('');
+                    setConfirmState({
+                      title: t('还原数据'),
+                      message: t('确定使用备份还原数据表吗？当前数据会被覆盖。'),
+                      danger: true,
+                      confirmText: t('还原'),
+                      action: async () => develop('Restore'),
+                    });
+                  }}
+                >
+                  {t('还原')}
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void develop('BackupAndExport')}>{t('备份导出')}</DropdownMenuItem>
                 {!hasSearch && (
-                  <DropdownMenuItem className="text-destructive" onClick={clearTable}>
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onClick={() => {
+                      setConfirmValue('');
+                      setConfirmState({
+                        title: t('清空数据表'),
+                        message: t('确定清空数据表全部数据吗？此操作不可恢复！'),
+                        requireText: 'DELETE',
+                        danger: true,
+                        confirmText: t('清空'),
+                        action: async () => develop('Clear'),
+                      });
+                    }}
+                  >
                     <Wrench className="mr-2 h-3.5 w-3.5" />{t('清空数据表')}
                   </DropdownMenuItem>
                 )}
@@ -551,139 +916,340 @@ export default function DynamicPage() {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <input ref={importRef} type="file" accept=".csv,.xlsx,.xls,.json,.xml" className="hidden" onChange={(e) => void doImport(e)} />
+        <input
+          ref={importRef}
+          type="file"
+          accept=".xlsx,.xls,.csv,.json,.xml,.zip"
+          className="hidden"
+          onChange={(e) => void doImport(e)}
+          data-testid="import-input"
+        />
       </div>
+
+      {/* 导入结果（C-07：汇总 + 逐行失败明细） */}
+      <Dialog open={!!importResult} onOpenChange={(open) => !open && setImportResult(null)}>
+        <DialogContent className="max-w-2xl" data-testid="import-result">
+          <DialogHeader>
+            <DialogTitle>{t('导入结果')}</DialogTitle>
+          </DialogHeader>
+          {importResult ? (
+            <div className="space-y-3">
+              <p className="break-all text-xs text-muted-foreground">{importResult.file}</p>
+              {importResult.ok ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {[
+                      { label: t('总计'), value: importResult.report.total, tone: '' },
+                      { label: t('成功'), value: importResult.report.success, tone: 'text-emerald-600 dark:text-emerald-400' },
+                      { label: t('无效'), value: importResult.report.invalid, tone: 'text-amber-600 dark:text-amber-400' },
+                      { label: t('失败'), value: importResult.report.failed, tone: 'text-destructive' },
+                    ].map((item) => (
+                      <div key={item.label} className="rounded-md border bg-muted/30 px-3 py-2">
+                        <p className="text-xs text-muted-foreground">{item.label}</p>
+                        <p className={`text-xl font-semibold leading-tight ${item.tone}`}>{item.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div
+                    className={
+                      importResult.report.failed
+                        ? 'rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-amber-700 dark:text-amber-300'
+                        : 'rounded-md border border-emerald-500/40 bg-emerald-500/5 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300'
+                    }
+                  >
+                    {importResult.message}
+                  </div>
+                  {importResult.report.errors.length ? (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium">{t('失败明细（{0} 行）', importResult.report.errors.length)}</span>
+                        <Button variant="outline" size="sm" onClick={downloadImportErrors} data-testid="import-errors-download">
+                          <Download className="mr-1 h-3.5 w-3.5" />{t('下载失败行 CSV')}
+                        </Button>
+                      </div>
+                      <div className="max-h-56 overflow-auto rounded-md border">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-20 text-center">{t('行号')}</TableHead>
+                              <TableHead className="w-40">{t('来源')}</TableHead>
+                              <TableHead>{t('原因')}</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {importResult.report.errors.map((item, index) => (
+                              <TableRow key={`${item.row}-${index}`}>
+                                <TableCell className="text-center tabular-nums">
+                                  {item.row > 0 ? item.row : t('批次')}
+                                </TableCell>
+                                <TableCell className="max-w-40 truncate text-xs text-muted-foreground" title={item.sheet}>
+                                  {item.sheet || '-'}
+                                </TableCell>
+                                <TableCell className="text-xs">{item.message || '-'}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">{t('没有失败行。')}</p>
+                  )}
+                </>
+              ) : (
+                <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  {importResult.message}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="outline" size="sm" onClick={() => setImportResult(null)}>{t('关闭')}</Button>
+              </div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量条 */}
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm" data-testid="batch-bar">
+          <span className="font-medium">{t('已选择 {0} 项', selected.size)}</span>
+          {page.canEdit && hasEnableField && <Button variant="outline" size="sm" onClick={() => void setEnabledSelected(true)}>{t('批量启用')}</Button>}
+          {page.canEdit && hasEnableField && <Button variant="outline" size="sm" onClick={() => void setEnabledSelected(false)}>{t('批量停用')}</Button>}
+          {batchActions.map((item) => {
+            const Renderer = getToolbarRenderer(item.renderer);
+            if (item.kind === 'custom' && Renderer) {
+              return <Renderer key={item.name} item={item} selected={[...selected]} run={() => void runMetaAction(item)} />;
+            }
+            if (item.kind === 'link') {
+              const href = item.url
+                ? `${item.url}${item.appendQuery ? `${item.url.includes('?') ? '&' : '?'}keys=${encodeURIComponent([...selected].join(','))}` : ''}`
+                : '#';
+              return (
+                <Button key={item.name} variant="outline" size="sm" asChild>
+                  <a href={href} target={item.target || '_self'} rel="noopener noreferrer">{item.displayName || item.name}</a>
+                </Button>
+              );
+            }
+            return (
+              <Button key={item.name} variant="outline" size="sm" onClick={() => void runMetaAction(item)}>
+                {item.displayName || item.name}
+              </Button>
+            );
+          })}
+          {page.canDelete && (
+            <Button variant="destructive" size="sm" className="bg-destructive text-white hover:bg-destructive/90" onClick={removeSelected}>
+              <Trash2 className="mr-1 h-3.5 w-3.5" />{t('删除选中')}
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{t('取消选择')}</Button>
+        </div>
+      )}
 
       {/* 表格视图 */}
       {viewMode === 'table' && (
         <>
-          <div className="overflow-x-auto rounded-md border">
-            <Table data-testid="data-table">
-              <TableHeader>
-                <TableRow>
-                  {page.pageSetting?.enableSelect !== false && (
-                    <TableHead className="w-10">
-                      <Checkbox
-                        checked={displayRows.length > 0 && selected.size === displayRows.length}
-                        onCheckedChange={toggleSelectAll}
-                        aria-label={t('全选')}
-                      />
-                    </TableHead>
-                  )}
-                  {listFields.map((field) => (
-                    <TableHead
-                      key={fieldNameOf(field)}
-                      style={{ width: resolveColumnWidth(field.field), minWidth: resolveColumnWidth(field.field), textAlign: resolveColumnAlign(field.field) }}
-                    >
-                      {field.field.displayName ?? field.field.name}
-                    </TableHead>
-                  ))}
-                  <TableHead className="text-right">{t('操作')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {displayRows.map(({ row, level, hasChildren }) => {
-                  const key = keyOf(row);
-                  const nodeKey = key;
-                  return (
-                    <TableRow key={key || Math.random().toString(36)} data-state={selected.has(key) ? 'selected' : undefined}>
-                      {page.pageSetting?.enableSelect !== false && (
-                        <TableCell>
-                          <Checkbox checked={selected.has(key)} onCheckedChange={() => toggleSelect(key)} aria-label={t('选择')} />
-                        </TableCell>
-                      )}
-                      {listFields.map((field) => (
-                        <TableCell
-                          key={fieldNameOf(field)}
-                          style={{ textAlign: resolveColumnAlign(field.field) }}
+          {page.loading && !displayRows.length ? (
+            <LoadingPage label={t('正在加载数据…')} />
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              {/* min-w-max：列按内容宽度铺开并横向滚动，避免窄屏把「角色组」等表头压成竖排 */}
+              <Table data-testid="data-table" className="min-w-max">
+                <TableHeader>
+                  <TableRow>
+                    {page.pageSetting?.enableSelect !== false && (
+                      <TableHead className="w-10">
+                        <Checkbox
+                          checked={displayRows.length > 0 && selected.size === displayRows.length}
+                          onCheckedChange={toggleSelectAll}
+                          aria-label={t('全选')}
+                        />
+                      </TableHead>
+                    )}
+                    {listFields.map((field) => {
+                      const name = fieldNameOf(field);
+                      const fixed = field.field.fixed;
+                      return (
+                        <TableHead
+                          key={name}
+                          style={{
+                            width: resolveColumnWidth(field.field),
+                            minWidth: resolveColumnWidth(field.field),
+                            textAlign: resolveColumnAlign(field.field),
+                          }}
+                          className={fixed === 'left' ? 'sticky left-10 z-10 bg-card' : fixed === 'right' ? 'sticky right-32 z-10 bg-card' : undefined}
                         >
-                          <span className="inline-flex items-center gap-1" style={level ? { paddingLeft: level * 16 } : undefined}>
-                            {treeField && level >= 0 && (
-                              hasChildren ? (
-                                <button
-                                  type="button"
-                                  data-testid="tree-toggle"
-                                  className="text-muted-foreground"
-                                  onClick={() => setExpanded((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(nodeKey)) next.delete(nodeKey);
-                                    else next.add(nodeKey);
-                                    return next;
-                                  })}
-                                >
-                                  {expanded.has(nodeKey) ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                                </button>
-                              ) : <span className="inline-block w-3.5" />
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1 hover:text-foreground"
+                            onClick={() => toggleSort(name)}
+                            title={field.field.description}
+                          >
+                            {field.field.header ?? field.field.displayName ?? name}
+                            {sort?.field === name ? (sort.desc ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />) : null}
+                          </button>
+                        </TableHead>
+                      );
+                    })}
+                    <TableHead className="sticky right-0 z-10 bg-card text-right">{t('操作')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {displayRows.map(({ row, level, hasChildren }) => {
+                    const key = keyOf(row);
+                    return (
+                      <TableRow
+                        key={key || Math.random().toString(36)}
+                        data-state={selected.has(key) ? 'selected' : undefined}
+                        className={rowClassNameOf(listFields, row)}
+                        onDoubleClick={() => {
+                          if (page.pageSetting?.enableTableDoubleClick !== true) return;
+                          if (page.canEdit) void openEdit(row);
+                          else void openDetail(row);
+                        }}
+                      >
+                        {page.pageSetting?.enableSelect !== false && (
+                          <TableCell>
+                            <Checkbox checked={selected.has(key)} onCheckedChange={() => toggleSelect(key)} aria-label={t('选择')} />
+                          </TableCell>
+                        )}
+                        {listFields.map((field) => {
+                          const name = fieldNameOf(field);
+                          const fixed = field.field.fixed;
+                          return (
+                            <TableCell
+                              key={name}
+                              style={{ textAlign: resolveColumnAlign(field.field) }}
+                              className={fixed === 'left' ? 'sticky left-10 z-10 bg-card' : fixed === 'right' ? 'sticky right-32 z-10 bg-card' : undefined}
+                            >
+                              <span className="inline-flex items-center gap-1">
+                                {treeToggleField && name.toLowerCase() === treeToggleField.toLowerCase() && (
+                                  hasChildren ? (
+                                    <button
+                                      type="button"
+                                      data-testid="tree-toggle"
+                                      className="text-muted-foreground"
+                                      onClick={() =>
+                                        setExpanded((prev) => {
+                                          const next = new Set(prev);
+                                          if (next.has(key)) next.delete(key);
+                                          else next.add(key);
+                                          return next;
+                                        })
+                                      }
+                                    >
+                                      {expanded.has(key) ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                                    </button>
+                                  ) : <span className="inline-block w-3.5" />
+                                )}
+                                <span style={level && name.toLowerCase() !== (treeField ?? '').toLowerCase() ? { paddingLeft: 0 } : undefined}>
+                                  {level > 0 && name.toLowerCase() !== (treeField ?? '').toLowerCase() ? (
+                                    <span className="inline-block" style={{ width: level * 16 }} />
+                                  ) : null}
+                                  {renderCell(row, field)}
+                                </span>
+                              </span>
+                            </TableCell>
+                          );
+                        })}
+                        <TableCell className="sticky right-0 z-10 bg-card text-right">
+                          <div className="flex justify-end gap-1">
+                            <Button variant="ghost" size="icon" className="h-7 w-7" title={t('详情')} onClick={() => void openDetail(row)}>
+                              <Eye className="h-3.5 w-3.5" />
+                            </Button>
+                            {page.canEdit && (
+                              <Button variant="ghost" size="icon" className="h-7 w-7" title={t('编辑')} onClick={() => void openEdit(row)}>
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
                             )}
-                            {renderCell(row, field)}
-                          </span>
+                            {page.canDelete && (
+                              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title={t('删除')} onClick={() => removeRow(row)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title={t('更多')}>
+                                  <ChevronDown className="h-3.5 w-3.5" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => void openDetail(row)}>
+                                  <Eye className="mr-2 h-3.5 w-3.5" />{t('查看')}
+                                </DropdownMenuItem>
+                                {page.canEdit && (
+                                  <DropdownMenuItem onClick={() => void openEdit(row)}>
+                                    <Pencil className="mr-2 h-3.5 w-3.5" />{t('编辑')}
+                                  </DropdownMenuItem>
+                                )}
+                                {page.canDelete && isDeletedRow(row) && (
+                                  <DropdownMenuItem onClick={() => void restoreRow(row)}>
+                                    <RotateCcw className="mr-2 h-3.5 w-3.5" />{t('恢复')}
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
                         </TableCell>
-                      ))}
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" className="h-7 w-7" title={t('详情')} onClick={() => void openDetail(row)}>
-                            <Eye className="h-3.5 w-3.5" />
-                          </Button>
-                          {page.canEdit && (
-                            <Button variant="ghost" size="icon" className="h-7 w-7" title={t('编辑')} onClick={() => void openEdit(row)}>
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                          {page.canDelete && (
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title={t('删除')} onClick={() => removeRow(row)}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                        </div>
+                      </TableRow>
+                    );
+                  })}
+                  {!displayRows.length && (
+                    <TableRow>
+                      <TableCell colSpan={listFields.length + 2}>
+                        <EmptyState
+                          title={hasSearch ? t('没有匹配的记录') : t('暂无数据')}
+                          description={hasSearch ? t('试试清空筛选条件。') : t('可以新增第一条记录。')}
+                          action={
+                            <div className="flex gap-2">
+                              {hasSearch ? <Button variant="outline" size="sm" onClick={resetSearch}>{t('清空筛选')}</Button> : null}
+                              {page.canAdd ? <Button size="sm" onClick={openAdd}><Plus className="mr-1 h-3.5 w-3.5" />{t('新增')}</Button> : null}
+                            </div>
+                          }
+                        />
                       </TableCell>
                     </TableRow>
-                  );
-                })}
-                {!displayRows.length && (
-                  <TableRow>
-                    <TableCell colSpan={listFields.length + 2} className="h-24 text-center text-muted-foreground">
-                      {page.loading ? t('正在加载') : t('暂无数据')}
-                    </TableCell>
-                  </TableRow>
+                  )}
+                </TableBody>
+                {page.statData && (
+                  <TableFooter>
+                    <TableRow>
+                      {page.pageSetting?.enableSelect !== false && <TableCell />}
+                      {listFields.map((field) => (
+                        <TableCell key={fieldNameOf(field)} className="font-semibold" style={{ textAlign: resolveColumnAlign(field.field) }}>
+                          {formatStatValue(field, getFieldValue(page.statData, field.field.name))}
+                        </TableCell>
+                      ))}
+                      <TableCell />
+                    </TableRow>
+                  </TableFooter>
                 )}
-              </TableBody>
-              {page.statData && (
-                <TableFooter>
-                  <TableRow>
-                    <TableCell />
-                    {listFields.map((field, index) => (
-                      <TableCell key={fieldNameOf(field)} className="font-semibold">
-                        {index === 0 ? t('合计') : formatCell(getFieldValue(page.statData, field.field.name))}
-                      </TableCell>
-                    ))}
-                    <TableCell />
-                  </TableRow>
-                </TableFooter>
-              )}
-            </Table>
-          </div>
+              </Table>
+            </div>
+          )}
 
           {/* 分页 */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-            <span>{t('共 {0} 条', page.pagination.totalCount)}</span>
-            <div className="flex items-center gap-2">
-              <select
-                className="h-8 rounded-md border border-input bg-background px-2 text-sm"
-                value={String(page.pagination.pageSize)}
-                onChange={(e) => changePageSize(Number(e.target.value))}
-                aria-label={t('每页')}
-              >
-                {[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size} / {t('每页')}</option>)}
-              </select>
-              <Button variant="outline" size="sm" disabled={page.pagination.pageIndex <= 1} onClick={() => changePage(page.pagination.pageIndex - 1)}>
-                {t('上一页')}
-              </Button>
-              <span>{t('第 {0} / {1} 页', page.pagination.pageIndex, totalPages)}</span>
-              <Button variant="outline" size="sm" disabled={page.pagination.pageIndex >= totalPages} onClick={() => changePage(page.pagination.pageIndex + 1)}>
-                {t('下一页')}
-              </Button>
+          {treeField ? null : (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+              <span>{t('共 {0} 条', page.pagination.totalCount)}</span>
+              <div className="flex items-center gap-2">
+                <select
+                  className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                  value={String(page.pagination.pageSize)}
+                  onChange={(e) => changePage(1, Number(e.target.value))}
+                  aria-label={t('每页')}
+                >
+                  {[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size} / {t('每页')}</option>)}
+                </select>
+                <Button variant="outline" size="sm" disabled={page.pagination.pageIndex <= 1} onClick={() => changePage(page.pagination.pageIndex - 1)}>
+                  {t('上一页')}
+                </Button>
+                <span>{t('第 {0} / {1} 页', page.pagination.pageIndex, totalPages)}</span>
+                <Button variant="outline" size="sm" disabled={page.pagination.pageIndex >= totalPages} onClick={() => changePage(page.pagination.pageIndex + 1)}>
+                  {t('下一页')}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
 
@@ -697,110 +1263,60 @@ export default function DynamicPage() {
               </div>
             ))
           ) : (
-            <p className="py-12 text-center text-sm text-muted-foreground">{t('暂无图表')}</p>
+            <EmptyState title={t('暂无图表')} description={t('后端未提供图表配置。')} />
           )}
         </div>
       )}
 
-      {/* 新增/编辑弹窗 */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto" data-testid="form-dialog">
-          <DialogHeader>
-            <DialogTitle>{isEdit ? t('编辑记录') : t('新建记录')}</DialogTitle>
-            <DialogDescription>{isEdit ? t('修改记录信息') : t('填写新记录信息')}</DialogDescription>
-          </DialogHeader>
-          {formError ? (
-            <div role="alert" data-testid="form-error" className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {formError}
-            </div>
-          ) : null}
-          <div className="grid grid-cols-1 gap-3 py-1 sm:grid-cols-2">
-            {formFields.map((field) => (
-              <div key={fieldNameOf(field)} className={field.field.itemType === 'Textarea' || field.widget === 'textarea' ? 'sm:col-span-2' : ''}>
-                <FieldInput
-                  mapping={field}
-                  value={formModel[resolveModelKey(field.field, formModel)] ?? ''}
-                  onChange={(value) => setFormModel((prev) => ({ ...prev, [resolveModelKey(field.field, prev)]: value }))}
-                />
-              </div>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setFormOpen(false)}>{t('取消')}</Button>
-            <Button disabled={submitting} data-testid="form-submit" onClick={() => void submitForm()}>{submitting ? t('提交中...') : t('保存')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* 详情弹窗 */}
-      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{t('记录详情')}</DialogTitle>
-            <DialogDescription>{t('查看记录详细信息')}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            {page.detailFields.map((field) => (
-              <div key={fieldNameOf(field)} className="flex gap-4 border-b py-2 text-sm last:border-0">
-                <span className="w-28 shrink-0 font-medium text-muted-foreground">{field.field.displayName ?? field.field.name}</span>
-                <span className="break-all">{formatCell(getFieldValue(detailModel, field.field.name))}</span>
-              </div>
-            ))}
-            {!page.detailFields.length && <p className="text-sm text-muted-foreground">{t('暂无数据')}</p>}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDetailOpen(false)}>{t('关闭')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* 新增/编辑/详情 */}
+      <FormPanel
+        open={formOpen}
+        mode={formMode}
+        title={formMode === 'add' ? t('新建记录') : formMode === 'edit' ? t('编辑记录') : t('记录详情')}
+        description={formMode === 'add' ? t('填写新记录信息') : formMode === 'edit' ? t('修改记录信息') : t('查看记录详细信息')}
+        fields={formMode === 'add' ? page.addFields : formMode === 'edit' ? page.editFields : page.detailFields}
+        model={formModel}
+        onChange={setFormModel}
+        onSubmit={(next) => void doSubmit(false, next)}
+        onSubmitContinue={formMode === 'add' ? (next) => void doSubmit(true, next) : undefined}
+        onClose={() => setFormOpen(false)}
+        submitting={submitting}
+        fieldErrors={formErrors}
+        generalError={formGeneralError}
+        type={routePath}
+        recordId={recordId}
+        tree={formTree}
+      />
 
       {/* 二次确认 */}
-      <Dialog open={!!confirmState} onOpenChange={(open) => { if (!open) setConfirmState(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('确认删除')}</DialogTitle>
-            <DialogDescription>{confirmState?.message}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmState(null)}>{t('取消')}</Button>
-            <Button
-              variant="destructive"
-              onClick={async () => {
-                const action = confirmState?.action;
-                setConfirmState(null);
-                try {
-                  await action?.();
-                } catch (err) {
-                  toast.error((err as Error)?.message || t('删除失败'));
-                }
-              }}
-            >
-              {t('确定')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!confirmState}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.message}
+        confirmText={confirmState?.confirmText}
+        danger={confirmState?.danger}
+        requireText={confirmState?.requireText}
+        confirmValue={confirmValue}
+        onConfirmValueChange={setConfirmValue}
+        loading={confirmLoading}
+        onCancel={() => {
+          setConfirmState(null);
+          setConfirmValue('');
+        }}
+        onConfirm={async () => {
+          const action = confirmState?.action;
+          setConfirmLoading(true);
+          try {
+            await action?.();
+            setConfirmState(null);
+            setConfirmValue('');
+          } catch (err) {
+            toast.error((err as Error)?.message || t('操作失败'));
+          } finally {
+            setConfirmLoading(false);
+          }
+        }}
+      />
     </div>
   );
-}
-
-/** 单元格渲染：数据源映射、链接、开关 */
-function renderCell(row: Record<string, unknown>, mapping: FieldMapping) {
-  const val = getFieldValue(row, mapping.field.name);
-  const meta = asRecord(mapping.field);
-  if (mapping.widget === 'switch') {
-    return <Badge variant={val ? 'default' : 'secondary'}>{translate(val ? '是' : '否')}</Badge>;
-  }
-  const dataSource = (mapping.props?.dataSource ?? meta.dataSource) as Record<string, string> | undefined;
-  if (dataSource && Object.keys(dataSource).length) {
-    return String(dataSource[String(val ?? '')] ?? val ?? '');
-  }
-  const url = meta.url as string | undefined;
-  if (url) {
-    // 虚拟链接字段没有值时不要渲染成可点击的“-”
-    if (val === null || val === undefined || val === '') return '-';
-    const href = url.replace(/\{(\w+)\}/g, (_, key: string) => String(getFieldValue(row, key) ?? ''));
-    return <a href={href} target={String(meta.target ?? '_self')} className="text-primary underline">{formatCell(val)}</a>;
-  }
-  return formatCell(val);
 }

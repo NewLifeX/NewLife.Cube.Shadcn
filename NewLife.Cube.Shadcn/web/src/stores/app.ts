@@ -30,6 +30,8 @@ function applyTheme(dark: boolean) {
 interface AppState {
   darkMode: boolean;
   collapsed: boolean;
+  /** 导航布局：侧边（默认）或顶部 */
+  layout: 'side' | 'top';
   language: CubeLang;
   site: SiteConfig | null;
   siteName: string;
@@ -38,9 +40,19 @@ interface AppState {
   siteLanguage: SiteLanguage | null;
   toggleDark: () => void;
   toggleCollapse: () => void;
+  setLayout: (layout: 'side' | 'top') => void;
   setLanguage: (lang: CubeLang) => void;
   setSiteInfo: (info: { name?: string; logo?: string }) => void;
   setSite: (config: SiteConfig | null) => void;
+}
+
+/** 读取本地布局；默认侧边 */
+function initialLayout(): 'side' | 'top' {
+  try {
+    return localStorage.getItem('cube-layout') === 'top' ? 'top' : 'side';
+  } catch {
+    return 'side';
+  }
 }
 
 const bootLanguage = restoreLanguage();
@@ -49,6 +61,7 @@ applyTheme(initialDark());
 export const useAppStore = create<AppState>((set) => ({
   darkMode: initialDark(),
   collapsed: false,
+  layout: initialLayout(),
   language: bootLanguage,
   site: null,
   siteName: '魔方管理平台',
@@ -69,6 +82,15 @@ export const useAppStore = create<AppState>((set) => ({
 
   toggleCollapse: () => set((s) => ({ collapsed: !s.collapsed })),
 
+  setLayout: (layout) => {
+    try {
+      localStorage.setItem('cube-layout', layout);
+    } catch {
+      /* ignore */
+    }
+    set({ layout });
+  },
+
   setLanguage: (lang) => {
     const next = normalizeLanguage(lang);
     applyLanguage(next);
@@ -77,7 +99,7 @@ export const useAppStore = create<AppState>((set) => ({
 
   setSiteInfo: (info) =>
     set((s) => ({
-      siteName: info.name ?? s.siteName,
+      siteName: shortSiteName(info.name) ?? s.siteName,
       logo: info.logo ?? s.logo,
     })),
 
@@ -93,13 +115,24 @@ export const useAppStore = create<AppState>((set) => ({
       if (config?.name && typeof document !== 'undefined') document.title = config.name;
       return {
         site: config,
-        siteName: config?.name || s.siteName,
+        siteName: shortSiteName(config?.name) || s.siteName,
         logo: config?.logo || s.logo,
         siteLanguage: serverLang ?? null,
         language,
       };
     }),
 }));
+
+/**
+ * 侧栏品牌只显示产品名，皮肤标识留在登录页与标题里，避免窄侧栏截断。
+ *
+ * @param name 完整站点名，如 `新生命用户中心（Shadcn 皮肤）`
+ * @returns 去掉括号后缀的短名称
+ */
+function shortSiteName(name?: string | null): string | undefined {
+  if (!name) return undefined;
+  return name.replace(/（[^）]*）|\([^)]*\)/g, '').trim() || name;
+}
 
 /**
  * 翻译 Hook：订阅语言变化，返回绑定了当前语言的 t 函数

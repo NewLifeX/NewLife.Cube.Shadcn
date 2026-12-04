@@ -30,6 +30,64 @@ export async function openMenu(page: Page, parent: string, child?: string) {
   if (childButton) await childButton.click();
 }
 
+/** 生成带唯一后缀的测试数据名称，避免与真实数据冲突 */
+export function uniqueName(prefix = 'e2e6') {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** 通过 API 创建数据，要求返回 code=0 */
+export async function apiCreate(page: Page, path: string, data: Record<string, unknown>) {
+  const res = await page.request.post(path, { data });
+  expect(res.ok(), `POST ${path} HTTP ${res.status()}`).toBeTruthy();
+  const json = await res.json();
+  expect(json.code, `POST ${path}: ${JSON.stringify(json)}`).toBe(0);
+  return json.data as Record<string, unknown>;
+}
+
+/** 通过 API 删除数据（容忍已不存在） */
+export async function apiDelete(page: Page, path: string) {
+  const res = await page.request.delete(path);
+  return res.ok();
+}
+
+/** 按关键字查询接口数据 */
+export async function apiFind(page: Page, path: string, keyword: string) {
+  const res = await page.request.get(path, { params: { pageIndex: 0, pageSize: 100, q: keyword } });
+  expect(res.ok(), `GET ${path} HTTP ${res.status()}`).toBeTruthy();
+  const json = await res.json();
+  expect(json.code, `GET ${path}: ${JSON.stringify(json)}`).toBe(0);
+  return (json.data ?? []) as Record<string, unknown>[];
+}
+
+/** 数据行（排除空状态行） */
+export function tableRows(page: Page) {
+  return page.getByTestId('data-table').locator('tbody tr').filter({ has: page.locator('td') });
+}
+
+/** 真实数据行（空状态提示也占一行，计数时排除） */
+export function dataRows(page: Page) {
+  return tableRows(page).filter({ hasNotText: '没有匹配的记录' }).filter({ hasNotText: '暂无数据' });
+}
+
+/**
+ * 搜索区字段容器（Label + 控件）
+ *
+ * @param page 页面
+ * @param label 字段显示名（精确匹配标签文本）
+ */
+export function searchField(page: Page, label: string) {
+  return page
+    .getByTestId('search-bar')
+    .locator('div.min-w-0')
+    .filter({ has: page.getByText(label, { exact: true }) })
+    .first();
+}
+
+/** 表单项容器（FormPanel 按 data-field 输出） */
+export function formField(dialog: ReturnType<Page['getByTestId']>, label: string) {
+  return dialog.locator('[data-field]').filter({ hasText: new RegExp(`^${label}`) }).first();
+}
+
 /**
  * 注入启用 AI 的站点配置，并拦截 AI 对话 SSE
  *

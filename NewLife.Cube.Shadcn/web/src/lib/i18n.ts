@@ -4,6 +4,7 @@
  * 词条以中文原文为键，英文为翻译。切换到 zh-CN 时原样返回，
  * 避免维护两套键名；与 `@newlifex/cube` 的服务端元数据语言通过 Accept-Language 保持一致。
  */
+import { EXTRA_EN } from '@/lib/translations.extra';
 
 export type CubeLang = 'zh-CN' | 'en-US';
 
@@ -20,11 +21,29 @@ const en: Record<string, string> = {
   忘记密码: 'Forgot password',
   账号激活: 'Activate account',
   个人中心: 'Profile',
+  '账号信息与安全设置仅对当前账号生效': 'Account details and security settings apply to your account only',
   安全中心: 'Security',
   退出登录: 'Sign out',
   个人资料: 'Profile',
   用户: 'User',
   用户中心: 'Account',
+  系统: 'System',
+  业务: 'Business',
+  安全: 'Security',
+  任务: 'Task',
+  营销: 'Marketing',
+  'Shadcn SPA 皮肤 · React 19': 'Shadcn SPA skin · React 19',
+  '第三代 SPA 皮肤 · Shadcn 中性质感': 'Third-gen SPA skin · Shadcn neutral',
+  '把后台管理，做得像产品一样干净。': 'Make admin feel like a product — clean by default.',
+  '统一身份、字段元数据驱动、多租户与 11 语言，开箱即用的 .NET 管理后台。':
+    'Unified identity, metadata-driven fields, multi-tenancy and 11 locales — an out-of-the-box .NET admin.',
+  '权限位细到动作，菜单与按钮同步收敛': 'Permission bits down to actions; menus and buttons stay in sync',
+  '列表、表单、搜索由后端 /meta 一次下发': 'Lists, forms and search are driven by one /meta payload',
+  '工作台监控、AI 诊断与 SSE 通知开箱可用': 'Dashboard monitoring, AI diagnosis and SSE notifications work out of the box',
+  实体模块: 'Entity modules',
+  '近 30 天可用率': '30-day availability',
+  '登录魔方管理平台': 'Sign in to Cube',
+  '使用组织账号继续，或切换到短信 / 邮箱验证码': 'Continue with your org account, or switch to SMS / email code',
   搜索菜单: 'Search menus',
   搜索菜单或功能: 'Search menus or features',
   没有匹配的菜单: 'No matching menus',
@@ -296,6 +315,26 @@ const en: Record<string, string> = {
   删除失败: 'Delete failed',
   导入成功: 'Imported',
   导入失败: 'Import failed',
+  导入结果: 'Import result',
+  总计: 'Total',
+  成功: 'Succeeded',
+  无效: 'Invalid',
+  行号: 'Row',
+  来源: 'Source',
+  原因: 'Reason',
+  批次: 'Batch',
+  '失败明细（{0} 行）': 'Failure details ({0} rows)',
+  '下载失败行 CSV': 'Download failed rows as CSV',
+  '没有失败行。': 'No failed rows.',
+  新建文件夹: 'New folder',
+  重命名: 'Rename',
+  文件夹名称: 'Folder name',
+  '新名称（含扩展名）': 'New name (with extension)',
+  文件夹已创建: 'Folder created',
+  重命名完成: 'Renamed',
+  创建: 'Create',
+  请输入名称: 'Enter a name',
+  '名称不能包含 / \\ 或 ..': 'The name cannot contain / \\ or ..',
   导出文件: 'Export file',
   暂无图表: 'No charts',
   '正在采集监控数据…': 'Collecting monitor data…',
@@ -311,6 +350,9 @@ const en: Record<string, string> = {
 };
 
 const dicts: Record<CubeLang, Record<string, string>> = { 'zh-CN': {}, 'en-US': en };
+
+// v2 新增页面词条：合并到英文词典，保持主词表文件稳定
+Object.assign(dicts['en-US'], EXTRA_EN);
 
 let current: CubeLang = 'zh-CN';
 
@@ -362,4 +404,18 @@ export function translate(text: string, ...args: unknown[]): string {
   const template = dicts[current][text] ?? text;
   if (!args.length) return template;
   return template.replace(/\{(\d+)\}/g, (_, index: string) => String(args[Number(index)] ?? ''));
+}
+
+/**
+ * 翻译角色名组合。内置角色有词条，自定义角色原样返回。
+ *
+ * @param text 角色名，多个角色以 `/` 连接
+ * @returns 目标语言文本
+ */
+export function translateRoles(text: string): string {
+  return String(text || '')
+    .split(/\s*\/\s*/)
+    .map((role) => translate(role.trim()))
+    .filter(Boolean)
+    .join(' / ');
 }

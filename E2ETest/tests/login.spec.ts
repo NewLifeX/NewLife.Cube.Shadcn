@@ -4,7 +4,9 @@ import { ADMIN, login } from './helpers';
 test.describe('认证', () => {
   test('登录页展示站点品牌与登录表单', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('魔方');
+    // 站点品牌在页头展示，登录卡主标题为「登录魔方管理平台」（对齐设计稿登录页布局）
+    await expect(page.getByText('新生命用户中心').first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('登录');
     await expect(page.getByRole('textbox', { name: '用户名' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: '密码' })).toBeVisible();
     await expect(page.getByTestId('login-submit')).toBeVisible();

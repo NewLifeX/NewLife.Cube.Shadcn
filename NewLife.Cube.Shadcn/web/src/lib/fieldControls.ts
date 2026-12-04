@@ -1,0 +1,469 @@
+/**
+ * 字段呈现规则：列表单元格、搜索控件与统计格式化
+ *
+ * 判定顺序与共享包 `resolveWidget` 保持一致（itemType → Map → lovCode → dataSource → CLR 类型），
+ * 本文件只把抽象 widget / 元数据映射为「列表怎么画」「搜索怎么搜」「统计怎么显示」，
+ * 不在皮肤里散落 type switch。
+ */
+import {
+  asRecord,
+  hasDataSource,
+  resolveModelKey,
+  timeSpanUnitOfDescription,
+  type DataField,
+  type FieldMapping,
+  type TimeSpanUnit,
+} from '@newlifex/cube';
+
+/** 搜索控件类型 */
+export type SearchControlType =
+  | 'keyword'
+  | 'text'
+  | 'bool'
+  | 'single'
+  | 'multi'
+  | 'number'
+  | 'numberRange'
+  | 'dateRange'
+  | 'datetimeRange'
+  | 'timeRange'
+  | 'area'
+  | 'lov'
+  | 'lovMulti'
+  | 'timeSpanRange';
+
+/** 搜索控件描述 */
+export interface SearchControl {
+  type: SearchControlType;
+  /** 提交参数名（区间取开始参数名） */
+  name: string;
+  /** 区间结束参数名 */
+  end?: string;
+  /** 单选/多选选项 */
+  options: { value: string; label: string }[];
+  /** 时长存储单位 */
+  unit?: TimeSpanUnit;
+  /** 地区级联层级 */
+  areaLevel?: number;
+  /** 小数位（数值区间用） */
+  scale?: number;
+}
+
+/** 列表单元格类型 */
+export type ListControlType =
+  | 'key'
+  | 'text'
+  | 'bool'
+  | 'enum'
+  | 'tags'
+  | 'link'
+  | 'image'
+  | 'file'
+  | 'color'
+  | 'icon'
+  | 'number'
+  | 'percent'
+  | 'money'
+  | 'gmk'
+  | 'timespan'
+  | 'date'
+  | 'datetime'
+  | 'time'
+  | 'password'
+  | 'html'
+  | 'markdown'
+  | 'json';
+
+/** 列表单元格描述 */
+export interface ListControl {
+  type: ListControlType;
+  /** 数据字典（枚举/映射） */
+  dataSource?: Record<string, string>;
+  /** 链接模板（支持 {Field} 占位） */
+  url?: string;
+  /** 链接目标 */
+  target?: string;
+  /** 链接文字（支持占位符） */
+  linkText?: string;
+  /** 悬浮提示模板 */
+  title?: string;
+  /** 超长截断字符数 */
+  maxWidth?: number;
+  /** 数值小数位 */
+  scale?: number;
+  /** 时长单位 */
+  unit?: TimeSpanUnit;
+  /** 单元格样式类 */
+  className?: string;
+  /** 链接是否走 AJAX 数据动作 */
+  dataAction?: string;
+}
+
+/** 数值型 CLR 类型 */
+const NUMBER_TYPES = new Set(['int16', 'int32', 'int64', 'uint16', 'uint32', 'uint64', 'byte', 'sbyte', 'single', 'double', 'decimal']);
+
+/** 读取字段元数据的字符串属性（兼容 PascalCase） */
+function metaOf(field: DataField, key: string): unknown {
+  const raw = asRecord(field);
+  if (raw[key] !== undefined) return raw[key];
+  const pascal = key.charAt(0).toUpperCase() + key.slice(1);
+  return raw[pascal];
+}
+
+/** 字段 ItemType（小写） */
+export function itemTypeOf(field: DataField): string {
+  return String(field.itemType ?? '').trim().toLowerCase();
+}
+
+/** 字段 CLR 类型（小写） */
+export function typeNameOf(field: DataField): string {
+  return String(field.typeName ?? '').trim().toLowerCase();
+}
+
+/** 是否数值类型 */
+export function isNumericField(field: DataField): boolean {
+  return NUMBER_TYPES.has(typeNameOf(field));
+}
+
+/** 是否布尔类型 */
+export function isBooleanField(field: DataField): boolean {
+  const type = typeNameOf(field);
+  const itemType = itemTypeOf(field);
+  return type === 'boolean' || type === 'bool' || itemType === 'switch' || itemType === 'boolean' || itemType === 'checkbox';
+}
+
+/** 数据字典选项 */
+export function optionListOf(field: DataField): { value: string; label: string }[] {
+  const dataSource = field.dataSource ?? (metaOf(field, 'dataSource') as Record<string, string> | undefined);
+  if (!dataSource) return [];
+  return Object.entries(dataSource).map(([value, label]) => ({ value, label: String(label) }));
+}
+
+/**
+ * 解析搜索控件
+ *
+ * 优先级：`kind=keyword` 统一关键字 → `kind=range` 区间 → dataSource/枚举 → LOV → Map → CLR 类型。
+ * 带 `dataSource` 的整型字段必须渲染下拉，不能落成数值区间。
+ *
+ * @param mapping 字段映射
+ * @returns 搜索控件描述
+ * @example resolveSearchControl({ widget: 'mapSelect', field: { name: 'RoleId', dataSource: { '1': '管理员' } } })
+ */
+export function resolveSearchControl(mapping: FieldMapping): SearchControl {
+  const field = mapping.field;
+  // 查询参数名取搜索项自身名称（如 dtStart）；meta.field 是区间对应的实体字段（如 UpdateTime），不能当参数名用
+  const name = String(field.name);
+  const end = metaOf(field, 'end') as string | undefined;
+  const kind = metaOf(field, 'kind') as string | undefined;
+  const options = optionListOf(field);
+  const scale = typeof field.scale === 'number' ? field.scale : undefined;
+
+  if (kind === 'keyword') return { type: 'keyword', name, options: [] };
+
+  const numeric = isNumericField(field);
+  if (kind === 'range') {
+    if (end) {
+      const type = typeNameOf(field);
+      if (type === 'datetime' || type === 'datetimeoffset') return { type: 'datetimeRange', name, end, options };
+      if (type === 'date' || type === 'dateonly') return { type: 'dateRange', name, end, options };
+      if (type === 'time') return { type: 'timeRange', name, end, options };
+      if (type === 'timespan' || itemTypeOf(field).startsWith('timespan')) {
+        return { type: 'timeSpanRange', name, end, options, unit: timeSpanUnitOfDescription(field.description) };
+      }
+      return numeric ? { type: 'numberRange', name, end, options, scale } : { type: 'text', name, end, options };
+    }
+    return numeric ? { type: 'numberRange', name, options, scale } : { type: 'text', name, options };
+  }
+
+  if (isBooleanField(field)) return { type: 'bool', name, options: [] };
+
+  if (options.length) {
+    const multiple = field.multiple === true || itemTypeOf(field) === 'multipleselect' || itemTypeOf(field) === 'checkbox';
+    return { type: multiple ? 'multi' : 'single', name, options };
+  }
+
+  if (field.lovCode) {
+    const multiple = field.multiple === true || mapping.widget === 'lovMulti';
+    return { type: multiple ? 'lovMulti' : 'lov', name, options };
+  }
+
+  const widget = mapping.widget;
+  if (widget === 'area') {
+    const level = Number((mapping.props?.areaLevel as number | undefined) ?? 3) || 3;
+    return { type: 'area', name, options: [], areaLevel: level };
+  }
+  if (widget === 'mapSelect' || widget === 'select') {
+    return { type: field.multiple ? 'multi' : 'single', name, options };
+  }
+  if (widget === 'date') return { type: 'dateRange', name, options };
+  if (widget === 'datetime') return { type: 'datetimeRange', name, options };
+  if (widget === 'time') return { type: 'timeRange', name, options };
+  if (widget === 'number' || widget === 'mapInput') {
+    return numeric ? { type: 'numberRange', name, options, scale } : { type: 'text', name, options };
+  }
+  if (widget === 'timeSpan') {
+    return { type: 'timeSpanRange', name, options, unit: timeSpanUnitOfDescription(field.description) };
+  }
+  return { type: 'text', name, options };
+}
+
+/**
+ * 解析列表单元格控件
+ *
+ * @param mapping 字段映射
+ * @returns 单元格描述
+ */
+export function resolveListControl(mapping: FieldMapping): ListControl {
+  const field = mapping.field;
+  const itemType = itemTypeOf(field);
+  const typeName = typeNameOf(field);
+  const dataSource = field.dataSource;
+  const url = field.url;
+  const scale = typeof field.scale === 'number' ? field.scale : undefined;
+  const base: ListControl = {
+    type: 'text',
+    title: metaOf(field, 'title') as string | undefined,
+    maxWidth: typeof field.maxWidth === 'number' ? field.maxWidth : undefined,
+    className: metaOf(field, 'class') as string | undefined,
+    dataAction: metaOf(field, 'dataAction') as string | undefined,
+    scale,
+  };
+
+  if (field.primaryKey) return { ...base, type: 'key' };
+  if (itemType.startsWith('image') || itemType === 'avatar' || itemType === 'photo') return { ...base, type: 'image' };
+  if (itemType.startsWith('file') || itemType === 'attachment' || itemType === 'files' || itemType === 'upload') {
+    return { ...base, type: 'file' };
+  }
+  if (itemType === 'color') return { ...base, type: 'color' };
+  if (itemType === 'icon') return { ...base, type: 'icon' };
+  if (itemType === 'password') return { ...base, type: 'password' };
+  if (itemType === 'html' || itemType === 'richtext') return { ...base, type: 'html' };
+  if (itemType === 'markdown') return { ...base, type: 'markdown' };
+  if (itemType === 'json') return { ...base, type: 'json' };
+  if (isBooleanField(field)) return { ...base, type: 'bool' };
+  if (url) {
+    return {
+      ...base,
+      type: 'link',
+      url,
+      target: String(metaOf(field, 'target') ?? '_self'),
+      linkText: metaOf(field, 'text') as string | undefined,
+    };
+  }
+  if (dataSource && Object.keys(dataSource).length) {
+    const multiple = field.multiple === true || itemType === 'multipleselect';
+    return { ...base, type: multiple ? 'tags' : 'enum', dataSource };
+  }
+  if (field.mapField && (field.mapTypeName === 'String' || typeName === 'string')) return base;
+  if (itemType === 'percent' || itemType === 'percentage') return { ...base, type: 'percent' };
+  if (itemType === 'money') return { ...base, type: 'money' };
+  if (itemType === 'gmk') return { ...base, type: 'gmk' };
+  if (itemType.startsWith('timespan') || typeName === 'timespan') {
+    return { ...base, type: 'timespan', unit: timeSpanUnitOfDescription(field.description) };
+  }
+  if (typeName === 'date' || typeName === 'dateonly') return { ...base, type: 'date' };
+  if (typeName === 'datetime' || typeName === 'datetimeoffset') return { ...base, type: 'datetime' };
+  if (typeName === 'time') return { ...base, type: 'time' };
+  if (isNumericField(field) || mapping.widget === 'number' || mapping.widget === 'mapInput') return { ...base, type: 'number' };
+  if (mapping.widget === 'switch') return { ...base, type: 'bool' };
+  if (hasDataSource(field)) return { ...base, type: 'enum', dataSource: field.dataSource };
+  return base;
+}
+
+// ── 格式化 ───────────────────────────────────────────────────────────
+
+/** 千分位数字（固定小数位，四舍五入） */
+export function formatNumber(value: unknown, scale?: number): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return value === null || value === undefined || value === '' ? '' : String(value);
+  const digits = Math.min(Math.max(scale ?? 0, 0), 10);
+  const fixed = Math.abs(num).toFixed(digits);
+  const [intPart = '0', frac] = fixed.split('.');
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${num < 0 ? '-' : ''}${grouped}${frac ? `.${frac}` : ''}`;
+}
+
+/** 百分比缩放倍数（对齐 MVC `GetPercentDivisor`） */
+export function percentDivisor(description?: string | null): number {
+  const text = description ?? '';
+  if (text.includes('万分之一') || text.includes('1/10000')) return 10000;
+  if (text.includes('千分之一') || text.includes('1/1000')) return 1000;
+  if (text.includes('百分之一') || text.includes('1/100')) return 100;
+  if (text.includes('十分之一') || text.includes('1/10')) return 10;
+  return 1;
+}
+
+/**
+ * 百分比格式化（0.1234 → 12.34%）
+ *
+ * 存储值默认是 0~1 的小数；字段描述声明「百分之一/千分之一…」时按对应倍数还原。
+ * 小数位对齐 MVC：字段精度 ≥2 时取 `精度-2`，否则取整；未声明精度时保留两位。
+ */
+export function formatPercent(value: unknown, scale?: number, description?: string | null): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '';
+  const divisor = percentDivisor(description);
+  const digits = scale === undefined ? 2 : Math.min(Math.max(scale - 2, 0), 10);
+  return `${((num / divisor) * 100).toFixed(digits)}%`;
+}
+
+/** 金额格式化（¥1,234.56） */
+export function formatMoney(value: unknown, scale = 2): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '';
+  return `¥${formatNumber(num, Math.max(scale, 0))}`;
+}
+
+/**
+ * 容量格式化（GMK）：1024 进制，K/M/G/T 后缀
+ *
+ * @param value 字节数
+ * @example formatGmk(1536) // '1.5K'
+ */
+export function formatGmk(value: unknown): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '';
+  const abs = Math.abs(num);
+  const units = [
+    { limit: 1024 ** 4, suffix: 'T' },
+    { limit: 1024 ** 3, suffix: 'G' },
+    { limit: 1024 ** 2, suffix: 'M' },
+    { limit: 1024, suffix: 'K' },
+  ];
+  for (const unit of units) {
+    if (abs >= unit.limit) {
+      const scaled = num / unit.limit;
+      return `${Math.abs(scaled) >= 10 ? scaled.toFixed(0) : scaled.toFixed(1).replace(/\.0$/, '')}${unit.suffix}`;
+    }
+  }
+  return String(Math.trunc(num));
+}
+
+/** 时长格式化（对齐 .NET TimeSpan.ToString：`d.hh:mm:ss` / `hh:mm:ss`） */
+export function formatTimeSpan(value: unknown, unit: TimeSpanUnit = 'seconds'): string {
+  let seconds = Number(value);
+  if (!Number.isFinite(seconds)) return '';
+  if (unit === 'milliseconds') seconds /= 1000;
+  else if (unit === 'minutes') seconds *= 60;
+  else if (unit === 'hours') seconds *= 3600;
+
+  const negative = seconds < 0;
+  let rest = Math.round(Math.abs(seconds));
+  const days = Math.floor(rest / 86400);
+  rest -= days * 86400;
+  const hours = Math.floor(rest / 3600);
+  rest -= hours * 3600;
+  const minutes = Math.floor(rest / 60);
+  const secs = rest - minutes * 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const body = `${pad(hours)}:${pad(minutes)}:${pad(secs)}`;
+  return `${negative ? '-' : ''}${days > 0 ? `${days}.` : ''}${body}`;
+}
+
+/** 按列控件格式化文本（统计行、详情、导出预览共用） */export function formatListValue(control: ListControl, field: DataField, value: unknown): string {
+  if (value === null || value === undefined || value === '') return '';
+  switch (control.type) {
+    case 'bool':
+      return Number(value) !== 0 && value !== false ? 'true' : 'false';
+    case 'enum':
+    case 'tags': {
+      const dict = control.dataSource ?? {};
+      return String(value)
+        .split(',')
+        .map((key) => dict[key.trim()] ?? key.trim())
+        .join(', ');
+    }
+    case 'number':
+      return formatNumber(value, control.scale);
+    case 'percent':
+      return formatPercent(value, control.scale, field.description);
+    case 'money':
+      return formatMoney(value, control.scale ?? 2);
+    case 'gmk':
+      return formatGmk(value);
+    case 'timespan':
+      return formatTimeSpan(value, control.unit);
+    case 'date':
+      return String(value).replace('T', ' ').slice(0, 10);
+    case 'datetime':
+      return String(value).replace('T', ' ').slice(0, 19);
+    case 'time':
+      return String(value).slice(0, 8);
+    default:
+      return String(value);
+  }
+}
+
+/** 统计行显示：主键列“总计”，其余按 ItemType 格式化 */
+export function formatStatValue(mapping: FieldMapping, value: unknown): string {
+  const control = resolveListControl(mapping);
+  if (control.type === 'key') return '总计';
+  return formatListValue(control, mapping.field, value);
+}
+
+/** 数值 CLR 类型（后端按数字绑定） */
+const NUMERIC_TYPE_NAMES = new Set([
+  'int16', 'int32', 'int64', 'uint16', 'uint32', 'uint64', 'byte', 'sbyte',
+  'single', 'double', 'decimal', 'float', 'intptr', 'uintptr',
+]);
+
+/**
+ * 表单值规范化：UI 控件输出字符串，后端按 CLR 类型绑定
+ *
+ * 数值、数值键枚举与数值映射键转 Number，多选合并为逗号串；
+ * 否则提交会得到「JSON 值无法转换为 Int32/SexKinds」错误。
+ */
+export function normalizeFormValue(field: DataField, value: unknown): unknown {
+  if (value === undefined || value === null) return value;
+  if (typeof value === 'string' && value.trim() === '') return '';
+  if (Array.isArray(value)) return value.map(String).join(',');
+
+  const type = (field.typeName ?? '').trim().toLowerCase();
+  let numeric = NUMERIC_TYPE_NAMES.has(type);
+  const dataSource = field.dataSource;
+  if (!numeric && dataSource && Object.keys(dataSource).length) {
+    // 数据源键全为数字时，后端按数值枚举解析
+    numeric =
+      Object.keys(dataSource).every((key) => /^-?\d+$/.test(key)) &&
+      !['string', 'boolean', 'datetime', 'guid', 'date', 'timespan'].includes(type);
+  }
+  if (!numeric && field.mapField && NUMERIC_TYPE_NAMES.has((field.mapTypeName ?? '').toLowerCase())) numeric = true;
+  if (numeric) {
+    const n = Number(value);
+    return Number.isNaN(n) ? value : n;
+  }
+  if (type === 'boolean' || type === 'bool') {
+    return value === true || value === 'true' || value === 1 || value === '1';
+  }
+  return value;
+}
+
+/**
+ * 组装提交数据：按表单元数据取模型值，映射字段落到关联键
+ *
+ * @param fields 当前表单字段（新增或编辑）
+ * @param model 表单模型
+ * @param pkField 主键字段名
+ * @param isEdit 是否编辑（携带主键）
+ */
+export function buildSubmitData(
+  fields: FieldMapping[],
+  model: Record<string, unknown>,
+  pkField: string,
+  isEdit: boolean,
+): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (const mapping of fields) {
+    const field = mapping.field;
+    const key = resolveModelKey(field, model);
+    if (!(key in model)) continue;
+    const submitKey = field.mapField || field.name;
+    data[submitKey] = normalizeFormValue(field, model[key]);
+  }
+  if (isEdit) {
+    const pkKey = resolveModelKey({ name: pkField }, model);
+    const pkValue = model[pkKey] ?? model[pkField] ?? model[pkField.toLowerCase()];
+    if (pkValue !== undefined && pkValue !== null && data[pkField] === undefined) data[pkField] = pkValue;
+  }
+  return data;
+}

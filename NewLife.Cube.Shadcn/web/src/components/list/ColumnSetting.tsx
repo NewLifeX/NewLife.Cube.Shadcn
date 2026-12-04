@@ -19,16 +19,19 @@ interface ColumnSettingProps {
   order: string[];
   /** 当前隐藏的列 */
   hidden: string[];
+  /** 固定列 */
+  fixed?: Record<string, 'left' | 'right'>;
   onSave: (prefs: ColumnPrefs) => void;
   onReset: () => void;
 }
 
-/** 列设置：勾选显隐 + 上下移动排序 */
-export default function ColumnSetting({ fields, order, hidden, onSave, onReset }: ColumnSettingProps) {
+/** 列设置：勾选显隐 + 上下移动排序 + 固定列 */
+export default function ColumnSetting({ fields, order, hidden, fixed, onSave, onReset }: ColumnSettingProps) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [localOrder, setLocalOrder] = useState<string[]>([]);
   const [localHidden, setLocalHidden] = useState<Set<string>>(new Set());
+  const [localFixed, setLocalFixed] = useState<Record<string, 'left' | 'right'>>({});
 
   // 打开时按当前偏好初始化本地草稿
   useEffect(() => {
@@ -40,7 +43,8 @@ export default function ColumnSetting({ fields, order, hidden, onSave, onReset }
     }
     setLocalOrder(ordered);
     setLocalHidden(new Set(hidden.map((h) => h.toLowerCase())));
-  }, [open, fields, order, hidden]);
+    setLocalFixed({ ...(fixed ?? {}) });
+  }, [open, fields, order, hidden, fixed]);
 
   const labelOf = (name: string) => {
     const field = fields.find((f) => fieldNameOf(f).toLowerCase() === name.toLowerCase());
@@ -74,7 +78,7 @@ export default function ColumnSetting({ fields, order, hidden, onSave, onReset }
   };
 
   const save = () => {
-    onSave({ order: localOrder, hidden: [...localHidden] });
+    onSave({ order: localOrder, hidden: [...localHidden], fixed: localFixed });
     setOpen(false);
   };
 
@@ -104,7 +108,25 @@ export default function ColumnSetting({ fields, order, hidden, onSave, onReset }
                     aria-label={labelOf(name)}
                   />
                   <span className="flex-1 truncate text-sm">{labelOf(name)}</span>
-                  <span className="text-xs text-muted-foreground">{name}</span>
+                  <span className="hidden text-xs text-muted-foreground sm:inline">{name}</span>
+                  <select
+                    className="h-6 rounded border border-input bg-background px-1 text-[11px]"
+                    value={localFixed[name] ?? ''}
+                    onChange={(event) => {
+                      const value = event.target.value as '' | 'left' | 'right';
+                      setLocalFixed((prev) => {
+                        const next = { ...prev };
+                        if (!value) delete next[name];
+                        else next[name] = value;
+                        return next;
+                      });
+                    }}
+                    aria-label={`${labelOf(name)} ${t('固定列')}`}
+                  >
+                    <option value="">{t('不固定')}</option>
+                    <option value="left">{t('左固定')}</option>
+                    <option value="right">{t('右固定')}</option>
+                  </select>
                   <Button variant="ghost" size="icon" className="h-6 w-6" disabled={index === 0} onClick={() => move(index, -1)} title={t('上移')}>
                     <ArrowUp className="h-3 w-3" />
                   </Button>

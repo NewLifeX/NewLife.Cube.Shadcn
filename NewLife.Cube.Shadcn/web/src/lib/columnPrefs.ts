@@ -8,12 +8,14 @@
 import type { FieldMapping } from '@newlifex/cube';
 import { asRecord } from '@newlifex/cube';
 
-/** 列偏好：列序与隐藏列（字段名，大小写不敏感） */
+/** 列偏好：列序、隐藏列与固定列（字段名，大小写不敏感） */
 export interface ColumnPrefs {
   /** 列序；未列出的字段按元数据原序排在后面 */
   order: string[];
   /** 隐藏列 */
   hidden: string[];
+  /** 固定列：`left`/`right`，未列出的不固定 */
+  fixed?: Record<string, 'left' | 'right'>;
 }
 
 const PREFIX = 'cube-columns:';
@@ -65,6 +67,7 @@ export function loadColumnPrefs(type: string, userKey?: string | number | null):
     return {
       order: Array.isArray(obj.order) ? obj.order.map(String) : [],
       hidden: Array.isArray(obj.hidden) ? obj.hidden.map(String) : [],
+      fixed: obj.fixed && typeof obj.fixed === 'object' ? { ...obj.fixed } : {},
     };
   } catch {
     return null;
@@ -82,7 +85,10 @@ export function saveColumnPrefs(type: string, prefs: ColumnPrefs, userKey?: stri
   const store = storage();
   if (!store) return;
   try {
-    store.setItem(columnPrefsKey(type, userKey), JSON.stringify({ order: prefs.order ?? [], hidden: prefs.hidden ?? [] }));
+    store.setItem(
+      columnPrefsKey(type, userKey),
+      JSON.stringify({ order: prefs.order ?? [], hidden: prefs.hidden ?? [], fixed: prefs.fixed ?? {} }),
+    );
   } catch {
     /* 配额不足/隐私模式：仅本次生效，不打断页面 */
   }
@@ -147,10 +153,12 @@ export function applyColumnPrefs(fields: FieldMapping[], prefs: ColumnPrefs | nu
   return ordered.map((field) => {
     const meta = fieldMeta(field);
     const name = lower(meta.name);
-    if (meta.primaryKey) return withVisible(field, true);
-    if (hidden.has(name)) return withVisible(field, false);
-    if (known.has(name)) return withVisible(field, true);
-    return field;
+    const fixed = prefs.fixed?.[meta.name] ?? prefs.fixed?.[name];
+    const withFixed = fixed && field.field.fixed !== fixed ? { ...field, field: { ...field.field, fixed } } : field;
+    if (meta.primaryKey) return withVisible(withFixed, true);
+    if (hidden.has(name)) return withVisible(withFixed, false);
+    if (known.has(name)) return withVisible(withFixed, true);
+    return withFixed;
   });
 }
 

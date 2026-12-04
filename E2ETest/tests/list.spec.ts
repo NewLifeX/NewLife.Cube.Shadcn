@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { login, openMenu } from './helpers';
+import { buildZip } from './zip';
 
 test.describe('实体列表与表单', () => {
   test.beforeEach(async ({ page }) => {
@@ -10,23 +11,25 @@ test.describe('实体列表与表单', () => {
   });
 
   test('列表展示真实数据与分页统计', async ({ page }) => {
-    await expect(page.getByRole('cell', { name: 'admin', exact: true })).toBeVisible();
-    await expect(page.getByText(/共 \d+ 条/)).toBeVisible();
+    await expect(page.getByRole('cell', { name: '管理员', exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/共 \d+ 条/).first()).toBeVisible();
     await expect(page.getByTestId('add-button')).toBeVisible();
   });
 
   test('关键字搜索缩小结果', async ({ page }) => {
     await page.getByTestId('search-bar').getByRole('textbox').first().fill('admin');
     await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
-    await expect(page.getByRole('cell', { name: 'admin', exact: true })).toBeVisible();
-    await expect(page.getByText(/共 1 条/)).toBeVisible();
+    await expect(page.getByRole('cell', { name: '管理员', exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/共 1 条/).first()).toBeVisible();
   });
 
   test('新增表单必填校验阻止提交', async ({ page }) => {
     await page.getByTestId('add-button').click();
     await expect(page.getByTestId('form-dialog')).toBeVisible();
     await page.getByTestId('form-submit').click();
-    await expect(page.getByTestId('form-error')).toContainText('不能为空');
+    const dialog = page.getByTestId('form-dialog');
+    await expect(dialog).toContainText('名称 不能为空');
+    await expect(dialog).toContainText('性别 不能为空');
     await expect(page.getByTestId('form-dialog')).toBeVisible();
   });
 
@@ -71,23 +74,45 @@ test.describe('实体列表与表单', () => {
   });
 
   test('开发模式展示备份/还原/清空等操作', async ({ page }) => {
-    // 拦截 meta 注入 development 标记，验证高级菜单的开发操作入口
-    await page.route('**/api/Admin/User/meta*', async (route) => {
-      const response = await route.fetch();
-      const json = await response.json();
-      const data = json.data ?? json;
-      data.setting = { ...(data.setting ?? {}), develop: true, isSystem: true };
-      json.data = data;
-      await route.fulfill({ response, json });
-    });
-    await page.reload();
-    await expect(page.getByTestId('data-table')).toBeVisible();
+    // 导出与导入是独立工具栏按钮，备份/还原等开发操作收在高级菜单
+    await expect(page.getByRole('button', { name: '导出' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '导入' })).toBeVisible();
     await page.getByRole('button', { name: '高级' }).click();
-    await expect(page.getByRole('menuitem', { name: '导出 Excel', exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: '导入', exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: '备份', exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: '还原', exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: '备份导出', exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: '清空数据表', exact: true })).toBeVisible();
+    for (const item of ['备份', '还原', '备份导出', '清空数据表']) {
+      await expect(page.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
+    }
+  });
+
+  test('导出 Zip 触发 zip 下载', async ({ page }) => {
+    await page.getByRole('button', { name: '导出' }).click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: '导出 Zip' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.zip$/i);
+  });
+
+  test('导入 Zip（内含 Csv）新增用户并落库', async ({ page }) => {
+    const name = `e2e-zip-${Date.now()}`;
+    // 显式主键，避免 Merge 命中已有行
+    const id = 9_600_000 + (Date.now() % 90_000);
+    const csv = `Id,Name,DisplayName,Password\n${id},${name},Zip导入,admin123\n`;
+
+    await page.getByRole('button', { name: '导入' }).click();
+    await page.locator('input[type="file"][accept*="zip"]').setInputFiles({
+      name: 'users.zip',
+      mimeType: 'application/zip',
+      buffer: buildZip([{ name: 'users.csv', content: csv }]),
+    });
+
+    // C-07：Zip 自动解包导入，结果弹窗给出汇总
+    const dialog = page.getByRole('dialog').filter({ hasText: '导入结果' });
+    await expect(dialog).toBeVisible({ timeout: 20_000 });
+    await expect(dialog.getByText(/成功/)).toBeVisible();
+    await dialog.getByRole('button', { name: /确定|关闭/ }).click();
+
+    // 落库校验：按关键字查接口确认新行存在
+    const res = await page.request.get(`/api/Admin/User?q=${encodeURIComponent(name)}`);
+    expect(res.ok()).toBeTruthy();
+    expect(JSON.stringify(await res.json())).toContain('Zip导入');
   });
 });

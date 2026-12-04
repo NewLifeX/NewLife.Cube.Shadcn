@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  Activity,
+  AlertTriangle,
+  Clock,
+  LogIn,
+  Sparkles,
+  TrendingUp,
+  UserCheck,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,7 +29,9 @@ import {
   type WorkbenchWidgetView,
 } from '@newlifex/cube';
 import api from '@/api';
-import { useT } from '@/stores/app';
+import { useAppStore, useT } from '@/stores/app';
+import { translateRoles } from '@/lib/i18n';import { useUserStore } from '@/stores/user';
+import AiDiagnoseDialog from '@/components/ai/AiDiagnoseDialog';
 
 /** KPI 语义色 → Tailwind 边框类 */
 const KPI_BORDER: Record<string, string> = {
@@ -29,6 +42,27 @@ const KPI_BORDER: Record<string, string> = {
   red: 'border-l-red-600',
   purple: 'border-l-purple-600',
   grey: 'border-l-gray-500',
+};
+
+/** KPI 语义名 → 图标（对齐设计稿：标签前带语义图标） */
+const KPI_ICONS: Record<string, LucideIcon> = {
+  UserCount: Users,
+  TodayLogin: LogIn,
+  OnlineCount: UserCheck,
+  MaxOnline: TrendingUp,
+  Error24h: AlertTriangle,
+  OnlineTime: Clock,
+};
+
+/** KPI 语义色 → 图标颜色 */
+const KPI_ICON_COLOR: Record<string, string> = {
+  blue: 'text-blue-500',
+  green: 'text-green-600',
+  cyan: 'text-cyan-600',
+  orange: 'text-orange-500',
+  red: 'text-red-600',
+  purple: 'text-purple-600',
+  grey: 'text-gray-500',
 };
 
 function greetingOf(hour: number): string {
@@ -42,6 +76,17 @@ function greetingOf(hour: number): string {
 function MonitorCardBody({ points }: { points: MonitorPoint[] }) {
   const t = useT();
   const chart = useMemo(() => buildMonitorChart(points, 320, 120), [points]);
+  const dots = useMemo(() => {
+    const parse = (text: string) =>
+      (text || '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((item) => {
+          const [x, y] = item.split(',').map(Number);
+          return { x, y };
+        });
+    return { cpu: parse(chart.cpuPoints), mem: parse(chart.memPoints) };
+  }, [chart]);
   const latest = points[points.length - 1];
 
   if (!points.length) {
@@ -53,10 +98,16 @@ function MonitorCardBody({ points }: { points: MonitorPoint[] }) {
       <svg viewBox={`0 0 ${chart.width} ${chart.height}`} className="h-32 w-full" preserveAspectRatio="none">
         <polyline points={chart.cpuPoints} fill="none" stroke="#3b82f6" strokeWidth={2} vectorEffect="non-scaling-stroke" />
         <polyline points={chart.memPoints} fill="none" stroke="#16a34a" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        {dots.cpu.map((dot, index) => (
+          <line key={`cpu-${index}`} x1={dot.x} y1={dot.y} x2={dot.x} y2={dot.y} stroke="#3b82f6" strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        ))}
+        {dots.mem.map((dot, index) => (
+          <line key={`mem-${index}`} x1={dot.x} y1={dot.y} x2={dot.x} y2={dot.y} stroke="#16a34a" strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        ))}
       </svg>
       <div className="flex gap-4 text-xs text-muted-foreground">
         <span>CPU {latest?.cpu ?? 0}%</span>
-        <span>内存 {latest?.memory ?? 0}%</span>
+        <span>{t('内存')} {latest?.memory ?? 0}%</span>
         {latest?.memUsed != null && latest?.memTotal ? (
           <span>
             {latest.memUsed} / {latest.memTotal} MB
@@ -70,6 +121,9 @@ function MonitorCardBody({ points }: { points: MonitorPoint[] }) {
 export default function Home() {
   const navigate = useNavigate();
   const t = useT();
+  const aiEnabled = useAppStore((s) => s.site?.features?.ai?.enabled === true);
+  const isAdmin = useUserStore((s) => s.userInfo?.isSystemAdmin === true);
+  const [diagnoseOpen, setDiagnoseOpen] = useState(false);
   const loader = useMemo(() => createWorkbenchLoader(api), []);
   const layoutLoader = useMemo(() => createWidgetLayoutLoader(api), []);
   const [raw, setRaw] = useState<WorkbenchData | null>(null);
@@ -255,10 +309,15 @@ export default function Home() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {today}
-            {view?.roleText ? ` · ${view.roleText}` : ''}
+            {view?.roleText ? ` · ${translateRoles(view.roleText)}` : ''}
           </p>
         </div>
         <div className="flex gap-2">
+          {aiEnabled && isAdmin ? (
+            <Button variant="outline" onClick={() => setDiagnoseOpen(true)} data-testid="ai-diagnose">
+              <Sparkles className="mr-1 h-4 w-4" />{t('AI 诊断')}
+            </Button>
+          ) : null}
           {layoutEditing ? (
             <>
               <Button variant="outline" disabled={savingLayout} onClick={() => void saveLayoutChanges()}>{t('保存')}</Button>
@@ -310,7 +369,13 @@ export default function Home() {
               }`}
               onClick={() => (kpi.url ? navigate(kpi.url) : undefined)}
             >
-              <p className="text-sm text-muted-foreground">{kpi.label}</p>
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                {(() => {
+                  const Icon = KPI_ICONS[kpi.name] ?? Activity;
+                  return <Icon className={`h-4 w-4 ${KPI_ICON_COLOR[kpi.color] ?? KPI_ICON_COLOR.grey}`} />;
+                })()}
+                {kpi.label}
+              </p>
               <p className="mt-1 text-3xl font-bold">{kpi.value}</p>
               {kpi.trend ? <p className="mt-1 text-xs text-muted-foreground">{kpi.trend}</p> : null}
             </div>
@@ -346,6 +411,8 @@ export default function Home() {
       {view && !view.hasContent ? (
         <p className="py-16 text-center text-sm text-muted-foreground">{t('暂无工作台数据')}</p>
       ) : null}
+
+      <AiDiagnoseDialog open={diagnoseOpen} onOpenChange={setDiagnoseOpen} />
     </div>
   );
 }

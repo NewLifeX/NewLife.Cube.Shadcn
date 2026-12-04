@@ -31,4 +31,11 @@ describe('列偏好', () => {
     const result = applyColumnPrefs(fields, { order: [], hidden: ['id'] });
     expect(result.find((f) => fieldNameOf(f) === 'Id')?.field.visible).toBe(true);
   });
+
+  it('固定列写入字段元数据', () => {
+    const result = applyColumnPrefs(fields, { order: [], hidden: [], fixed: { Name: 'left', Mail: 'right' } });
+    expect(result.find((f) => fieldNameOf(f) === 'Name')?.field.fixed).toBe('left');
+    expect(result.find((f) => fieldNameOf(f) === 'Mail')?.field.fixed).toBe('right');
+    expect(result.find((f) => fieldNameOf(f) === 'Id')?.field.fixed).toBeUndefined();
+  });
 });

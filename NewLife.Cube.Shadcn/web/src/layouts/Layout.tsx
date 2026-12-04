@@ -1,20 +1,29 @@
 /**
- * 主布局：侧栏菜单 + 顶栏（菜单搜索/语言/主题/租户/用户）+ 多标签页 + AI 助手
+ * 主布局（B-01/B-02/B-03/B-05/B-07/B-09/B-10）
+ *
+ * - 侧边 / 顶部两种布局，侧边可折叠；窄屏抽屉
+ * - 菜单权限过滤、visible、newWindow、图标映射、当前高亮、面包屑
+ * - 顶栏：菜单搜索（Ctrl K）、通知铃铛、语言、主题、租户、用户菜单
+ * - 多标签：打开/切换/刷新/关闭/关闭其他/关闭全部；首页不可关；sessionStorage 恢复
+ * - AI 助手全局挂载（按站点开关显示）
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import {
-  ChevronDown, ChevronRight, Globe2, LogOut, Moon, PanelLeft, PanelLeftClose, ShieldCheck, Sun, User,
+  Bell, ChevronDown, ChevronRight, Globe2, LayoutDashboard, LogOut, Moon, PanelLeft, PanelLeftClose, Settings2,
+  ShieldCheck, Sun, User,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { useAppStore, useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
 import { resolveMenuTitle, useMenuStore, type FlatMenuItem } from '@/stores/menu';
+import { resolveMenuIcon } from '@/lib/icons';
 import MenuSearch from '@/components/MenuSearch';
+import NotifyBell from '@/components/notify/NotifyBell';
 import AiAssistant from '@/components/ai/AiAssistant';
 import api from '@/api';
 import { LANGUAGES } from '@/lib/i18n';
@@ -27,8 +36,15 @@ const TABS_KEY = 'cube-shadcn-tabs';
 
 /** 内置路由标题（不在菜单树中，避免标签与面包屑显示原始路径） */
 const BUILTIN_TITLES: Record<string, string> = {
+  '/home': '首页',
   '/profile': '个人中心',
   '/profile/security': '安全中心',
+  '/notify': '消息中心',
+  '/admin/role-permission': '角色权限',
+  '/admin/user-roles': '用户角色',
+  '/admin/settings': '设置中心',
+  '/admin/files': '文件管理',
+  '/admin/ops': '运维工具',
 };
 
 /** 从 sessionStorage 恢复标签页（多标签跨刷新保持） */
@@ -53,18 +69,37 @@ function saveTabs(tabs: TabItem[]) {
   }
 }
 
+/** 路径归一：去掉结尾斜杠与查询串 */
+function normalizePath(path: string): string {
+  const clean = (path || '').split('?')[0]!.split('#')[0]!;
+  return clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
+}
+
+/** 当前路径是否命中菜单（自身或后代） */
+function isMenuActive(current: string, target: string): boolean {
+  const now = normalizePath(current).toLowerCase();
+  const path = normalizePath(target).toLowerCase();
+  return !!path && (now === path || now.startsWith(`${path}/`));
+}
+
+/** 分组是否包含当前路径 */
+function hasActiveChild(menu: CubeMenuItem, current: string): boolean {
+  if (isMenuActive(current, menu.url ?? '')) return true;
+  return (menu.children ?? []).some((child) => hasActiveChild(child, current));
+}
+
 export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const t = useT();
-  const { collapsed, toggleCollapse, darkMode, toggleDark, siteName, logo, setSite, language, setLanguage, siteLanguage } =
-    useAppStore();
+  const {
+    collapsed, toggleCollapse, darkMode, toggleDark, siteName, logo, setSite, language, setLanguage, siteLanguage, layout, setLayout,
+  } = useAppStore();
   const { userInfo, fetchUserInfo, logout, switchTenant } = useUserStore();
 
   const [menus, setMenus] = useState<CubeMenuItem[]>([]);
   const setFlatMenus = useMenuStore((s) => s.setMenus);
   const flatMenus = useMenuStore((s) => s.flatMenus);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // --- 多标签页 ---
   const [tabs, setTabs] = useState<TabItem[]>(() => loadTabs());
@@ -77,7 +112,9 @@ export default function Layout() {
     const builtin = BUILTIN_TITLES[path];
     const title = isHome
       ? t('首页')
-      : (builtin ? t(builtin) : resolveMenuTitle(flatMenus, path, '')) || path;
+      : builtin
+        ? t(builtin)
+        : (resolveMenuTitle(flatMenus, path, '') || path);
     const tab = createTab(path, location.pathname + location.search, title);
     setTabs((prev) => {
       const index = prev.findIndex((item) => item.id === tab.id);
@@ -144,9 +181,12 @@ export default function Layout() {
         setFlatMenus(list);
       })
       .catch(() => {});
-    api.site.getSite().then((res) => {
-      if (res.data) setSite(res.data);
-    }).catch(() => {});
+    api.site
+      .getSite()
+      .then((res) => {
+        if (res.data) setSite(res.data);
+      })
+      .catch(() => {});
     if (!useUserStore.getState().userInfo) fetchUserInfo().catch(() => {});
     // 只在布局挂载时加载一次；用户资料由登录流程负责刷新
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -191,23 +231,25 @@ export default function Layout() {
     navigate('/login');
   };
 
-  /** 当前菜单路径（面包屑） */
+  /** 面包屑：从扁平菜单回溯父级 */
   const breadcrumb = useMemo(() => {
-    if (isHomePath(location.pathname)) return t('首页');
-    const builtin = BUILTIN_TITLES[location.pathname];
-    if (builtin) return t(builtin);
-    const hit = flatMenus.find((m) => location.pathname.toLowerCase().endsWith(m.path.toLowerCase()) && m.path);
-    if (!hit) return location.pathname;
-    const names: string[] = [];
+    const path = normalizePath(location.pathname);
+    if (isHomePath(path)) return [{ title: t('首页'), path: '/home' }];
+    const builtin = BUILTIN_TITLES[path];
+    if (builtin) return [{ title: t(builtin), path }];
+    const hit = flatMenus.find((m) => normalizePath(m.path).toLowerCase() === path.toLowerCase())
+      ?? flatMenus.find((m) => isMenuActive(path, m.path) && m.path);
+    if (!hit) return [{ title: path, path }];
+    const names: FlatMenuItem[] = [];
     const map = new Map(flatMenus.map((m) => [String(m.id), m]));
     let current: FlatMenuItem | undefined = hit;
     const visited = new Set<string>();
     while (current && !visited.has(String(current.id))) {
       visited.add(String(current.id));
-      names.unshift(current.title || current.name);
+      names.unshift(current);
       current = current.parentId != null ? map.get(String(current.parentId)) : undefined;
     }
-    return names.join(' / ');
+    return names.map((item) => ({ title: item.title || item.name, path: item.path }));
   }, [flatMenus, location.pathname, t]);
 
   /** 语言选项：站点锁定语言时隐藏切换入口 */
@@ -224,134 +266,223 @@ export default function Layout() {
   /** 租户切换：仅多租户用户可用 */
   const tenants = userInfo?.enableTenant ? userInfo.tenants ?? [] : [];
 
+  /** 菜单点击：newWindow 走新窗口，其余 SPA 跳转 */
+  const goMenu = (menu: CubeMenuItem) => {
+    const path = menu.url?.startsWith('/') ? menu.url : `/${menu.url}`;
+    if (menu.newWindow) window.open(path, '_blank', 'noopener');
+    else navigate(path);
+  };
+
+  const sidebarVisible = layout === 'side' && !isNarrow;
+
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
       {/* 侧边栏：宽屏常驻，窄屏为抽屉 */}
-      {!isNarrow && (
+      {sidebarVisible && (
         <aside className={cn('flex flex-col border-r bg-sidebar-background transition-all duration-200', collapsed ? 'w-16' : 'w-60')}>
           <Link to="/" className="flex h-14 items-center gap-2 border-b px-4">
-            {logo ? <img src={logo} alt="" className="h-7 w-7 rounded object-contain" /> : null}
+            {logo ? <img src={logo} alt="" className="h-7 w-7 shrink-0 rounded object-contain" /> : <LayoutDashboard className="h-5 w-5 shrink-0" />}
             {!collapsed && <span className="truncate text-base font-semibold">{siteName}</span>}
           </Link>
-          <nav className="flex-1 overflow-y-auto py-2">
-            <SidebarItems menus={menus} collapsed={collapsed} currentPath={location.pathname} onNavigate={(p) => navigate(p)} />
+          <nav className="flex-1 overflow-y-auto py-2" aria-label={t('主导航')}>
+            <SidebarItems menus={menus} collapsed={collapsed} currentPath={location.pathname} onNavigate={goMenu} />
           </nav>
         </aside>
       )}
       {isNarrow && mobileOpen && (
         <div className="fixed inset-0 z-40 flex">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-50 flex w-60 flex-col border-r bg-sidebar-background shadow-lg">
+          <aside className="relative z-50 flex w-64 max-w-[85vw] flex-col border-r bg-sidebar-background shadow-lg">
             <div className="flex h-14 items-center justify-between border-b px-4">
               <span className="truncate text-lg font-semibold">{siteName}</span>
-              <Button variant="ghost" size="icon" onClick={() => setMobileOpen(false)}>
+              <Button variant="ghost" size="icon" onClick={() => setMobileOpen(false)} aria-label={t('关闭菜单')}>
                 <PanelLeftClose className="h-4 w-4" />
               </Button>
             </div>
-            <nav className="flex-1 overflow-y-auto py-2">
-              <SidebarItems menus={menus} collapsed={false} currentPath={location.pathname} onNavigate={(p) => navigate(p)} />
+            <nav className="flex-1 overflow-y-auto py-2" aria-label={t('主导航')}>
+              <SidebarItems menus={menus} collapsed={false} currentPath={location.pathname} onNavigate={(menu) => { setMobileOpen(false); goMenu(menu); }} />
             </nav>
           </aside>
         </div>
       )}
 
       {/* 主区域 */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* 顶栏 */}
-        <header className="flex h-14 items-center gap-2 border-b px-3 md:px-4">
-          <Button variant="ghost" size="icon" onClick={() => (isNarrow ? setMobileOpen(true) : toggleCollapse())}>
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-2 md:px-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => (isNarrow ? setMobileOpen(true) : toggleCollapse())}
+            aria-label={t('折叠侧栏')}
+            className={cn(layout === 'top' && !isNarrow && 'hidden')}
+          >
             {!isNarrow && !collapsed ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeft className="h-4 w-4" />}
           </Button>
 
-          <nav className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
-            <Link to="/" className="hidden shrink-0 hover:text-foreground md:inline">
-              {t('首页')}
-            </Link>
-            <ChevronRight className="hidden h-3 w-3 shrink-0 md:inline" />
-            <span className="truncate text-foreground">{breadcrumb}</span>
-          </nav>
+          {layout === 'top' && !isNarrow ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <Link to="/" className="flex shrink-0 items-center gap-2">
+                {logo ? <img src={logo} alt="" className="h-7 w-7 rounded object-contain" /> : <LayoutDashboard className="h-5 w-5" />}
+                <span className="hidden max-w-40 truncate text-sm font-semibold lg:inline">{siteName}</span>
+              </Link>
+              <TopMenus menus={menus} currentPath={location.pathname} onNavigate={goMenu} />
+            </div>
+          ) : (
+            <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm text-muted-foreground" aria-label={t('面包屑')}>
+              {breadcrumb.map((item, index) => (
+                <span key={`${item.path}-${index}`} className="flex min-w-0 items-center gap-1">
+                  {index > 0 ? <ChevronRight className="h-3 w-3 shrink-0" /> : null}
+                  {index === breadcrumb.length - 1 ? (
+                    <span className="truncate text-foreground">{item.title}</span>
+                  ) : (
+                    <Link to={item.path || '/home'} className="max-w-40 truncate hover:text-foreground">{item.title}</Link>
+                  )}
+                </span>
+              ))}
+            </nav>
+          )}
 
-          {showMenuSearch ? <MenuSearch /> : null}
+          <div className="flex flex-1 items-center justify-end gap-1">
+            {showMenuSearch ? <MenuSearch /> : null}
 
-          {/* 语言切换 */}
-          {!languageLocked && languageOptions.length > 1 ? (
+            <NotifyBell />
+
+            {/* 语言切换 */}
+            {!languageLocked && languageOptions.length > 1 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" className="gap-1" title={t('界面语言')} data-testid="language-switch">
+                    <Globe2 className="h-4 w-4" />
+                    <span className="hidden lg:inline">{currentLanguageLabel}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>{t('界面语言')}</DropdownMenuLabel>
+                  {languageOptions.map((item) => (
+                    <DropdownMenuItem
+                      key={item.value}
+                      onClick={() => {
+                        setLanguage(item.value);
+                        // 服务端元数据文案随语言变化，整页刷新最稳妥
+                        setTimeout(() => window.location.reload(), 50);
+                      }}
+                    >
+                      <span className={cn(item.value === language && 'font-semibold')}>{item.label}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+
+            {/* 主题与布局 */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="gap-1" title={t('界面语言')} data-testid="language-switch">
-                  <Globe2 className="h-4 w-4" />
-                  <span className="hidden lg:inline">{currentLanguageLabel}</span>
+                <Button variant="ghost" size="icon" title={t('主题与布局')} data-testid="theme-toggle">
+                  {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuLabel>{t('界面语言')}</DropdownMenuLabel>
-                {languageOptions.map((item) => (
-                  <DropdownMenuItem
-                    key={item.value}
-                    onClick={() => {
-                      setLanguage(item.value);
-                      // 服务端元数据文案随语言变化，整页刷新最稳妥
-                      setTimeout(() => window.location.reload(), 50);
-                    }}
-                  >
-                    <span className={cn(item.value === language && 'font-semibold')}>{item.label}</span>
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuLabel>{t('外观')}</DropdownMenuLabel>
+                <DropdownMenuItem onClick={toggleDark}>
+                  {darkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
+                  {darkMode ? t('浅色模式') : t('深色模式')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{t('布局')}</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => setLayout('side')}>
+                  <PanelLeft className="mr-2 h-4 w-4" />{t('侧边导航')}
+                  {layout === 'side' ? <span className="ml-auto text-xs text-muted-foreground">✓</span> : null}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setLayout('top')}>
+                  <LayoutDashboard className="mr-2 h-4 w-4" />{t('顶部导航')}
+                  {layout === 'top' ? <span className="ml-auto text-xs text-muted-foreground">✓</span> : null}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          ) : null}
 
-          <Button variant="ghost" size="icon" onClick={toggleDark} title={darkMode ? t('浅色模式') : t('深色模式')} data-testid="theme-toggle">
-            {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </Button>
-
-          {/* 用户菜单 */}
-          <div className="relative">
-            <Button variant="ghost" size="sm" className="gap-2" onClick={() => setUserMenuOpen(!userMenuOpen)} data-testid="user-menu">
-              <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-muted">
-                {userInfo?.avatar ? <img src={userInfo.avatar} alt="" className="h-6 w-6 object-cover" /> : <User className="h-4 w-4" />}
-              </span>
-              <span className="hidden max-w-24 truncate sm:inline">{userInfo?.displayName ?? userInfo?.name ?? t('用户')}</span>
-            </Button>
-            {userMenuOpen && (
-              <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-md border bg-popover p-1 shadow-md" onMouseLeave={() => setUserMenuOpen(false)}>
-                <div className="px-2 py-1.5">
-                  <p className="truncate text-sm font-medium">{userInfo?.displayName || userInfo?.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{userInfo?.roleName || t('用户')}</p>
-                </div>
-                <div className="my-1 h-px bg-border" />
-                <button className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent" onClick={() => { setUserMenuOpen(false); navigate('/profile'); }}>
-                  <User className="h-4 w-4" />{t('个人中心')}
-                </button>
-                <button className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent" onClick={() => { setUserMenuOpen(false); navigate('/profile/security'); }}>
-                  <ShieldCheck className="h-4 w-4" />{t('安全中心')}
-                </button>
-                <button className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent" onClick={handleLogout} data-testid="logout">
-                  <LogOut className="h-4 w-4" />{t('退出登录')}
-                </button>
-              </div>
+            {/* 租户切换 */}
+            {tenants.length > 0 && (
+              <select
+                className="hidden h-8 max-w-32 rounded-md border border-input bg-background px-2 text-xs lg:block"
+                title={t('租户切换')}
+                value={String(userInfo?.tenantId ?? 0)}
+                onChange={(e) => void switchTenant(Number(e.target.value))}
+              >
+                {userInfo?.isSystemAdmin && <option value="0">{t('管理后台')}</option>}
+                {tenants.map((tenant) => (
+                  <option key={tenant.id} value={String(tenant.id)}>
+                    {tenant.name || tenant.code || tenant.id}
+                  </option>
+                ))}
+              </select>
             )}
-          </div>
 
-          {/* 租户切换 */}
-          {tenants.length > 0 && (
-            <select
-              className="hidden h-8 max-w-36 rounded-md border border-input bg-background px-2 text-sm md:block"
-              title={t('租户切换')}
-              value={String(userInfo?.tenantId ?? 0)}
-              onChange={(e) => void switchTenant(Number(e.target.value))}
-            >
-              {userInfo?.isSystemAdmin && <option value="0">{t('管理后台')}</option>}
-              {tenants.map((tenant) => (
-                <option key={tenant.id} value={String(tenant.id)}>
-                  {tenant.name || tenant.code || tenant.id}
-                </option>
-              ))}
-            </select>
-          )}
+            {/* 用户区 */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="gap-2" data-testid="user-menu">
+                  <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-muted">
+                    {userInfo?.avatar ? <img src={userInfo.avatar} alt="" className="h-6 w-6 object-cover" /> : <User className="h-4 w-4" />}
+                  </span>
+                  <span className="hidden max-w-24 truncate sm:inline">{userInfo?.displayName ?? userInfo?.name ?? t('用户')}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <div className="flex items-center gap-2 px-2 py-1.5">
+                  <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-muted">
+                    {userInfo?.avatar ? <img src={userInfo.avatar} alt="" className="h-8 w-8 object-cover" /> : <User className="h-4 w-4" />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{userInfo?.displayName || userInfo?.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{userInfo?.roleName ? t(userInfo.roleName) : t('用户')}</span>
+                  </span>
+                </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate('/home')}>
+                  <LayoutDashboard className="mr-2 h-4 w-4" />{t('工作台')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/profile')}>
+                  <User className="mr-2 h-4 w-4" />{t('个人中心')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/profile/security')}>
+                  <ShieldCheck className="mr-2 h-4 w-4" />{t('安全中心')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/notify')}>
+                  <Bell className="mr-2 h-4 w-4" />{t('消息中心')}
+                </DropdownMenuItem>
+                {userInfo?.isSystemAdmin ? (
+                  <DropdownMenuItem onClick={() => navigate('/admin/settings')}>
+                    <Settings2 className="mr-2 h-4 w-4" />{t('设置中心')}
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => void handleLogout()} data-testid="logout">
+                  <LogOut className="mr-2 h-4 w-4" />{t('退出登录')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </header>
 
+        {/* 顶部布局：面包屑独立一行 */}
+        {layout === 'top' && !isNarrow ? (
+          <div className="flex items-center gap-1 border-b px-3 py-1 text-xs text-muted-foreground" aria-label={t('面包屑')}>
+            {breadcrumb.map((item, index) => (
+              <span key={`${item.path}-${index}`} className="flex min-w-0 items-center gap-1">
+                {index > 0 ? <ChevronRight className="h-3 w-3 shrink-0" /> : null}
+                {index === breadcrumb.length - 1 ? (
+                  <span className="truncate text-foreground">{item.title}</span>
+                ) : (
+                  <Link to={item.path || '/home'} className="max-w-40 truncate hover:text-foreground">{item.title}</Link>
+                )}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
         {/* 标签页 */}
-        {tabs.length > 1 && (
+        {tabs.length > 0 && (
           <div className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1" data-testid="tabs">
             {tabs.map((tab) => (
               <span
@@ -361,7 +492,7 @@ export default function Layout() {
                   tab.id === activeTabId ? 'border-primary bg-primary text-primary-foreground' : 'bg-card',
                 )}
               >
-                <button type="button" onClick={() => activateTab(tab)}>{tab.title}</button>
+                <button type="button" onClick={() => activateTab(tab)} className="max-w-40 truncate">{tab.title}</button>
                 {tab.closable ? (
                   <button
                     type="button"
@@ -376,6 +507,9 @@ export default function Layout() {
               </span>
             ))}
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => window.location.reload()} title={t('刷新当前页')}>
+                {t('刷新')}
+              </Button>
               <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => closeOthers(activeTabId)}>
                 {t('关闭其他')}
               </Button>
@@ -386,14 +520,61 @@ export default function Layout() {
           </div>
         )}
 
-        {/* 内容 */}
+        {/* 内容：2K/4K 居中限宽，手机内边距收窄 */}
         <main className="flex-1 overflow-auto p-2 md:p-4">
-          <Outlet />
+          <div className="mx-auto w-full max-w-[1680px] 2xl:max-w-[1800px]">
+            <Outlet />
+          </div>
         </main>
       </div>
 
       <AiAssistant />
     </div>
+  );
+}
+
+/** 顶部导航：一级菜单 + 子菜单下拉 */
+function TopMenus({
+  menus, currentPath, onNavigate,
+}: {
+  menus: CubeMenuItem[];
+  currentPath: string;
+  onNavigate: (menu: CubeMenuItem) => void;
+}) {
+  return (
+    <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto" aria-label="top-nav">
+      {menus.filter((menu) => menu.visible !== false).map((menu) => {
+        const Icon = resolveMenuIcon(menu.icon, menu.name);
+        const children = (menu.children ?? []).filter((child) => child.visible !== false);
+        const active = hasActiveChild(menu, currentPath);
+        if (children.length) {
+          return (
+            <DropdownMenu key={menu.id}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className={cn('gap-1', active && 'bg-accent text-accent-foreground')}>
+                  <Icon className="h-4 w-4" />
+                  <span className="max-w-28 truncate">{menu.displayName}</span>
+                  <ChevronDown className="h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-52">
+                {children.map((child) => (
+                  <DropdownMenuItem key={child.id} onClick={() => onNavigate(child)}>
+                    <span className={cn('truncate', isMenuActive(currentPath, child.url ?? '') && 'font-semibold')}>{child.displayName}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          );
+        }
+        return (
+          <Button key={menu.id} variant="ghost" size="sm" className={cn('gap-1', active && 'bg-accent text-accent-foreground')} onClick={() => onNavigate(menu)}>
+            <Icon className="h-4 w-4" />
+            <span className="max-w-28 truncate">{menu.displayName}</span>
+          </Button>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -404,7 +585,7 @@ function SidebarItems({
   menus: CubeMenuItem[];
   collapsed: boolean;
   currentPath: string;
-  onNavigate: (url: string) => void;
+  onNavigate: (menu: CubeMenuItem) => void;
   depth?: number;
 }) {
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -415,11 +596,10 @@ function SidebarItems({
     const walk = (list: CubeMenuItem[]): boolean => {
       let hit = false;
       for (const item of list) {
-        const path = item.url?.startsWith('/') ? item.url : `/${item.url}`;
         if (item.children?.length && walk(item.children)) {
           next[item.id] = true;
           hit = true;
-        } else if (path && currentPath.toLowerCase() === path.toLowerCase()) {
+        } else if (isMenuActive(currentPath, item.url ?? '')) {
           hit = true;
         }
       }
@@ -432,28 +612,31 @@ function SidebarItems({
   return (
     <ul className="space-y-0.5">
       {menus.filter((m) => m.visible !== false).map((m) => {
-        const hasChildren = m.children?.length > 0;
-        const path = m.url?.startsWith('/') ? m.url : `/${m.url}`;
-        const isActive = currentPath.toLowerCase() === path.toLowerCase();
+        const hasChildren = (m.children?.length ?? 0) > 0;
+        const active = hasActiveChild(m, currentPath);
+        const Icon = resolveMenuIcon(m.icon, m.name);
 
         return (
           <li key={m.id}>
             <button
               className={cn(
                 'flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent',
-                isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+                active && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+                collapsed && 'justify-center px-0',
               )}
-              style={depth > 0 ? { paddingLeft: `${0.75 + depth}rem` } : undefined}
+              style={depth > 0 && !collapsed ? { paddingLeft: `${0.75 + depth}rem` } : undefined}
               onClick={() => {
                 if (hasChildren) setOpen((p) => ({ ...p, [m.id]: !p[m.id] }));
-                else onNavigate(path);
+                else onNavigate(m);
               }}
               title={collapsed ? m.displayName : undefined}
+              aria-expanded={hasChildren ? !!open[m.id] : undefined}
             >
-              <span className="flex-1 truncate text-left">{collapsed ? '' : m.displayName}</span>
+              <Icon className="h-4 w-4 shrink-0" />
+              {!collapsed && <span className="flex-1 truncate text-left">{m.displayName}</span>}
               {hasChildren && !collapsed && (open[m.id] ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />)}
             </button>
-            {hasChildren && open[m.id] && (
+            {hasChildren && open[m.id] && !collapsed && (
               <SidebarItems menus={m.children} collapsed={collapsed} currentPath={currentPath} onNavigate={onNavigate} depth={depth + 1} />
             )}
           </li>

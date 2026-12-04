@@ -20,6 +20,7 @@ import { applyAiFillValues } from '@/lib/aiFill';
 import { encodeAiQuery, getAiListQuery, resolveAiTarget, resolvePageKind, resolveRecordId } from '@/lib/aiContext';
 import { createSseParser, type AiSseEvent } from '@/lib/sse';
 import { escapeHtml, renderMarkdown } from '@/lib/markdown';
+import MarkdownView from '@/components/ai/MarkdownView';
 import { toast } from '@/lib/toast';
 
 interface ChatMsg {
@@ -432,7 +433,7 @@ export default function AiAssistant() {
                     {msg.text}
                   </div>
                 ) : (
-                  <div className="ai-markdown w-full break-words rounded-lg bg-muted px-3 py-2" dangerouslySetInnerHTML={{ __html: msg.html }} />
+                  <MarkdownView html={msg.html} className="w-full break-words rounded-lg bg-muted px-3 py-2" />
                 )}
               </div>
             ))}

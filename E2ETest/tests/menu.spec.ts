@@ -13,6 +13,30 @@ test.describe('菜单与导航', () => {
     await expect(page.getByTestId('tabs')).toContainText('角色');
   });
 
+  test('侧栏叶子菜单图标按语义区分', async ({ page }) => {
+    const aside = page.locator('aside').first();
+    await expect(aside.getByText('系统管理', { exact: true })).toBeVisible();
+    // 展开两个根菜单，叶子项才会渲染
+    await aside.getByRole('button', { name: /系统管理/ }).first().click();
+    await aside.getByRole('button', { name: /魔方管理/ }).first().click();
+
+    // 叶子项没有 aria-expanded（只有分组标题才有）
+    const icons = await aside.locator('button:not([aria-expanded])').evaluateAll((items) =>
+      items.map((el) => {
+        const label = (el.textContent || '').trim();
+        const cls = el.querySelector('svg')?.getAttribute('class') || '';
+        const name = /(?:^|\s)lucide-([a-z0-9-]+)/.exec(cls)?.[1] || '';
+        return { label, name: name === 'lucide' ? '' : name };
+      }),
+    );
+
+    expect(icons.length).toBeGreaterThanOrEqual(10);
+    const missing = icons.filter((item) => !item.name).map((item) => item.label);
+    expect(missing, `缺少图标的菜单：${missing.join('、')}`).toEqual([]);
+    const distinct = new Set(icons.map((item) => item.name)).size;
+    expect(distinct).toBeGreaterThanOrEqual(Math.ceil(icons.length / 2));
+  });
+
   test('Ctrl+K 菜单搜索可跳转', async ({ page }) => {
     await page.keyboard.press('Control+k');
     const input = page.getByTestId('menu-search-input');
@@ -39,11 +63,13 @@ test.describe('菜单与导航', () => {
     const html = page.locator('html');
     await expect(html).not.toHaveClass(/dark/);
     await page.getByTestId('theme-toggle').click();
+    await page.getByRole('menuitem', { name: '深色模式' }).click();
     await expect(html).toHaveClass(/dark/);
     await page.reload();
     await expect(html).toHaveClass(/dark/);
     // 恢复浅色
     await page.getByTestId('theme-toggle').click();
+    await page.getByRole('menuitem', { name: '浅色模式' }).click();
     await expect(html).not.toHaveClass(/dark/);
   });
 

@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { KeyRound, ShieldCheck } from 'lucide-react';
+import { Activity, Boxes, KeyRound, ListTree, ShieldCheck } from 'lucide-react';
 import { ApiError, type LoginConfig, type LoginResult, type SiteConfig } from '@newlifex/cube';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -242,7 +242,9 @@ export default function Login() {
   const showSms = !!config?.login?.sms;
   const showMail = !!config?.login?.mail;
   const oauthProviders = config?.oauth ?? [];
-  const allowRegister = config?.register?.enabled === true;
+  /** SSO/OIDC/CAS 供应商单列入口 */
+  const ssoProviders = oauthProviders.filter((p) => /sso|oidc|cas|saml/i.test(`${p.name} ${p.nickName ?? ''}`));
+  const thirdPartyProviders = oauthProviders.filter((p) => !ssoProviders.includes(p));  const allowRegister = config?.register?.enabled === true;
   const forgotEnabled = config?.login?.sms === true || config?.login?.mail === true;
   const hasTabs = useMemo(
     () => (showPassword ? 1 : 0) + (showSms ? 1 : 0) + (showMail ? 1 : 0) > 1,
@@ -260,12 +262,74 @@ export default function Login() {
   ) : null;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-500 to-purple-600 p-4">
-      <div className="w-full max-w-sm rounded-lg border bg-card p-8 shadow-xl">
-        <div className="mb-6 text-center">
-          {logoSrc && <img src={logoSrc} alt="logo" className="mx-auto mb-2 h-16 w-16 rounded-full object-contain" />}
-          <h1 className="text-2xl font-bold text-card-foreground">{siteConfig?.name ?? '魔方管理平台'}</h1>
-          {siteConfig?.loginTip && <p className="mt-1 text-sm text-muted-foreground">{siteConfig.loginTip}</p>}
+    <div className="flex min-h-screen flex-col bg-background">
+      {/* 品牌栏：站点标识（对齐设计稿登录页左上新生命魔方） */}
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-5 lg:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          {logoSrc ? (
+            <img src={logoSrc} alt="" className="h-10 w-10 rounded-xl object-contain" />
+          ) : (
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+              <Boxes className="h-5 w-5" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold leading-tight">{siteConfig?.name ?? '魔方管理平台'}</p>
+            <p className="truncate text-xs text-muted-foreground">{t('Shadcn SPA 皮肤 · React 19')}</p>
+          </div>
+        </div>
+        <span className="hidden rounded-md border px-2 py-0.5 text-xs text-muted-foreground sm:inline-block">v6.17</span>
+      </header>
+
+      <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-4 pb-10 lg:grid-cols-2 lg:px-8">
+        {/* 品牌面板（桌面端；设计稿左侧浅色渐变主视觉） */}
+        <section className="relative hidden h-full min-h-[560px] flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-slate-50 via-white to-slate-100 p-10 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 lg:flex">
+          <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full border border-border/60" />
+          <div className="space-y-5">
+            <span className="inline-flex items-center gap-2 rounded-full border bg-background/70 px-3 py-1 text-xs text-muted-foreground">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {t('第三代 SPA 皮肤 · Shadcn 中性质感')}
+            </span>
+            <h2 className="max-w-md text-3xl font-bold leading-tight tracking-tight">
+              {t('把后台管理，做得像产品一样干净。')}
+            </h2>
+            <p className="max-w-md text-sm leading-6 text-muted-foreground">
+              {t('统一身份、字段元数据驱动、多租户与 11 语言，开箱即用的 .NET 管理后台。')}
+            </p>
+            <ul className="space-y-3 text-sm">
+              {[
+                { icon: ShieldCheck, text: t('权限位细到动作，菜单与按钮同步收敛') },
+                { icon: ListTree, text: t('列表、表单、搜索由后端 /meta 一次下发') },
+                { icon: Activity, text: t('工作台监控、AI 诊断与 SSE 通知开箱可用') },
+              ].map((item) => (
+                <li key={item.text} className="flex items-start gap-2.5">
+                  <item.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="text-muted-foreground">{item.text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { value: '24', label: t('实体模块') },
+              { value: '99.98%', label: t('近 30 天可用率') },
+              { value: '11', label: t('界面语言') },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl border bg-background/80 p-4">
+                <p className="text-2xl font-bold leading-tight">{item.value}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{item.label}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="flex justify-center">
+      <div className="w-full max-w-sm rounded-lg border bg-card p-8 shadow-sm">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold tracking-tight text-card-foreground">{t('登录魔方管理平台')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {siteConfig?.loginTip || t('使用组织账号继续，或切换到短信 / 邮箱验证码')}
+          </p>
         </div>
 
         {errorBox}
@@ -405,8 +469,28 @@ export default function Login() {
           </div>
         )}
 
+        {/* 单点登录（SSO/OIDC）：与第三方登录同一 /Sso/Login/{name} 端点，按名称区分入口 */}
+        {ssoProviders.length ? (
+          <>
+            <div className="relative my-4">
+              <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-card px-2 text-muted-foreground">{t('单点登录（SSO）')}</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2" data-testid="sso-entry">
+              {ssoProviders.map((p) => (
+                <Button key={p.name} variant="outline" size="sm" className="gap-2" onClick={() => goOAuth(p.name)} title={p.nickName ?? p.name}>
+                  {p.logo ? <img src={p.logo} alt="" className="h-4 w-4 rounded object-contain" /> : <ShieldCheck className="h-4 w-4" />}
+                  {p.nickName ?? p.name}
+                </Button>
+              ))}
+            </div>
+          </>
+        ) : null}
+
         {/* OAuth 第三方登录 */}
-        {oauthProviders.length ? (
+        {thirdPartyProviders.length ? (
           <>
             <div className="relative my-4">
               <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
@@ -415,7 +499,7 @@ export default function Login() {
               </div>
             </div>
             <div className="flex flex-wrap justify-center gap-3">
-              {oauthProviders.map((p) => (
+              {thirdPartyProviders.map((p) => (
                 <button key={p.name} type="button" className="flex flex-col items-center gap-1" title={p.nickName ?? p.name} onClick={() => goOAuth(p.name)}>
                   {p.logo
                     ? <img src={p.logo} alt="" className="h-9 w-9 rounded-full object-contain" />
@@ -451,6 +535,8 @@ export default function Login() {
           </div>
         )}
       </div>
+        </section>
+      </main>
 
       {/* MFA 二步验证 */}
       <Dialog open={!!mfaToken} onOpenChange={(open) => { if (!open) setMfaToken(''); }}>

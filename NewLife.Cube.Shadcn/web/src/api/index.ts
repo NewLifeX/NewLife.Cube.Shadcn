@@ -7,13 +7,27 @@
  */
 import { clearPageMetaCache, createCubeApi } from '@newlifex/cube';
 import type { CubeApi } from '@newlifex/cube';
-import { getLanguage } from '@/lib/i18n';
+import { getLanguage, translate } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 
 let fieldErrorShown = false;
 
+/**
+ * 实体/页面接口基址
+ *
+ * 后端实体路由固定为 `/api/{area}/{controller}`（见 `EntityController` 的 `[Route("api/...")]`），
+ * 因此请求基址必须带 `/api`；`VITE_API_URL` 只承载主机时自动补齐，已带 `/api` 时保持原样。
+ */
+const API_BASE = (() => {
+  const configured = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+  if (!configured) return '/api';
+  return /\/api$/i.test(configured) ? configured : `${configured}/api`;
+})();
+
+export { API_BASE };
+
 export const api: CubeApi = createCubeApi({
-  baseURL: import.meta.env.DEV ? '' : (import.meta.env.VITE_API_URL ?? ''),
+  baseURL: API_BASE,
   tokenHeaderPrefix: 'Bearer ',
   metaCacheScope: () => getLanguage(),
   additionalRequestHeaders: () => ({ 'Accept-Language': getLanguage() }),
@@ -36,14 +50,17 @@ export const api: CubeApi = createCubeApi({
   onResponseError: (info) => {
     const path = window.location.pathname;
     if (path === '/login' || path === '/register' || path === '/forgot-password') return;
-    if (info.status && info.status >= 500) toast.error(`${info.status} ${info.message}`);
-    else if (info.isNetwork) toast.error(info.message || '网络异常');
+    if (info.status === 429) toast.warning(translate('请求过于频繁，请稍后重试'));
+    else if (info.status === 403) toast.error(translate('没有权限执行该操作'));
+    else if (info.status && info.status >= 500) toast.error(`${info.status} ${info.message}`);
+    else if (info.isNetwork) toast.error(info.message || translate('网络异常'));
   },
   onUnauthorized: () => {
     clearPageMetaCache();
-    const { pathname } = window.location;
+    const { pathname, search, hash } = window.location;
     if (pathname.startsWith('/login') || pathname.startsWith('/register') || pathname.startsWith('/forgot-password')) return;
-    window.location.href = '/login';
+    const redirect = `${pathname}${search}${hash}`;
+    window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`;
   },
 });
 

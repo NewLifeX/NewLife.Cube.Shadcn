@@ -1,0 +1,258 @@
+/**
+ * 列表单元格渲染（C-03）
+ *
+ * 覆盖 `/meta.list` 的 ItemType：主键、布尔、枚举/多选标签、Map 关联、超链接/虚拟列、
+ * 图片缩略图、附件下载、颜色/图标、数值/百分比/金额/容量、时长、日期时间、密码掩码、
+ * HTML/Markdown（白名单清理）与 Json 折叠。
+ */
+import type { FieldMapping } from '@newlifex/cube';
+import { getFieldValue, resolveUrl } from '@newlifex/cube';
+import { Check, Download, FileText, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
+import { resolveListControl, formatListValue, type ListControl } from '@/lib/fieldControls';
+import { sanitizeHtml, isImageUrl } from '@/lib/sanitize';
+import { renderMarkdown } from '@/lib/markdown';
+
+/** 附件地址：数字按主键走下载接口，其余按原地址 */
+export function attachmentHref(value: unknown): string {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  if (/^\d+$/.test(text)) return `/Cube/File?id=${text}`;
+  return text;
+}
+
+/** 文件名：去掉目录与查询串 */
+export function fileNameOf(value: unknown): string {
+  const text = attachmentHref(value);
+  const clean = text.split('?')[0] ?? text;
+  return decodeURIComponent(clean.split('/').filter(Boolean).pop() ?? clean);
+}
+
+/** 后端风格类名 → Tailwind（构建期可静态收集） */
+const CLASS_MAP: Record<string, string> = {
+  'text-danger': 'text-destructive',
+  'text-error': 'text-destructive',
+  'text-success': 'text-emerald-600 dark:text-emerald-400',
+  'text-warning': 'text-amber-600 dark:text-amber-400',
+  'text-info': 'text-blue-600 dark:text-blue-400',
+  'text-muted': 'text-muted-foreground',
+  'text-primary': 'text-primary',
+  'text-center': 'text-center',
+  'text-right': 'text-right',
+  'text-left': 'text-left',
+  'font-bold': 'font-semibold',
+  'font-weight-bold': 'font-semibold',
+  'badge-danger': 'text-destructive',
+  'badge-success': 'text-emerald-600 dark:text-emerald-400',
+};
+
+/** 把后端单元格样式类映射为 Tailwind 类，未知类忽略（避免 Tailwind 未编译） */
+export function cellClassName(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .split(/\s+/)
+    .map((token) => CLASS_MAP[token.toLowerCase()] ?? '')
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** 模板占位替换（{Field} → 行值） */
+export function expandTemplate(template: string, row: Record<string, unknown>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => String(getFieldValue(row, key) ?? ''));
+}
+
+/** 行底色：任一字段声明 `props.rowClassMap` 时按值匹配 */
+export function rowClassNameOf(fields: FieldMapping[], row: Record<string, unknown>): string {
+  for (const mapping of fields) {
+    const props = mapping.props as Record<string, unknown> | undefined;
+    const map = props?.rowClassMap as Record<string, string> | undefined;
+    if (!map) continue;
+    const value = String(getFieldValue(row, mapping.field.name) ?? '');
+    const hit = map[value];
+    if (hit) return cellClassName(hit);
+  }
+  return '';
+}
+
+/** 读取单元格值：`valueField` 优先（名称列优先显示昵称等） */
+export function preferredValue(mapping: FieldMapping, row: Record<string, unknown>): unknown {
+  const valueField = mapping.field.valueField;
+  if (valueField) {
+    const hit = getFieldValue(row, valueField);
+    if (hit !== null && hit !== undefined && hit !== '') return hit;
+  }
+  return getFieldValue(row, mapping.field.name);
+}
+
+function BooleanCell({ value }: { value: unknown }) {
+  const on = value === true || value === 1 || value === '1' || value === 'true' || value === 'True';
+  return (
+    <span className={cn('inline-flex items-center gap-1 text-xs font-medium', on ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}>
+      {on ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+    </span>
+  );
+}
+
+function ImageCell({ value }: { value: unknown }) {
+  const href = attachmentHref(value);
+  if (!href) return <span className="text-muted-foreground">-</span>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex">
+      <img
+        src={href}
+        alt=""
+        loading="lazy"
+        className="h-7 w-7 rounded border object-cover"
+        onError={(event) => {
+          event.currentTarget.style.visibility = 'hidden';
+        }}
+      />
+    </a>
+  );
+}
+
+function FileCell({ value }: { value: unknown }) {
+  const href = attachmentHref(value);
+  if (!href) return <span className="text-muted-foreground">-</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex max-w-48 items-center gap-1 text-primary hover:underline"
+      title={fileNameOf(value)}
+    >
+      <FileText className="h-3.5 w-3.5 shrink-0" />
+      <span className="truncate">{fileNameOf(value)}</span>
+      <Download className="h-3 w-3 shrink-0" />
+    </a>
+  );
+}
+
+function LinkCell({ control, value, row, label }: { control: ListControl; value: unknown; row: Record<string, unknown>; label?: string }) {
+  const href = resolveUrl(control.url ?? '', row);
+  // 虚拟列没有行值也没有 text 时回退列名，避免整列只剩「-」而失去可点击入口
+  const text = control.linkText ? expandTemplate(control.linkText, row) : value === null || value === undefined || value === '' ? label : value;
+  if (text === null || text === undefined || text === '') return <span className="text-muted-foreground">-</span>;
+  return (
+    <a
+      href={href}
+      target={control.target || '_self'}
+      rel="noopener noreferrer"
+      className="text-primary hover:underline"
+      title={control.title ? expandTemplate(control.title, row) : undefined}
+    >
+      {String(text)}
+    </a>
+  );
+}
+
+/** 按列控件渲染单元格 */
+export default function CellValue({ mapping, value, row }: { mapping: FieldMapping; value?: unknown; row: Record<string, unknown> }) {
+  const control = resolveListControl(mapping);
+  const raw = value === undefined ? preferredValue(mapping, row) : value;
+  const cell = raw;
+  const title = control.title ? expandTemplate(control.title, row) : undefined;
+  const className = cellClassName(control.className);
+
+  switch (control.type) {
+    case 'key':
+      return <span className={cn('font-mono text-xs text-muted-foreground', className)}>{String(cell ?? '')}</span>;
+    case 'bool':
+      return <BooleanCell value={cell} />;
+    case 'enum': {
+      if (cell === null || cell === undefined || cell === '') return <span className="text-muted-foreground">-</span>;
+      const label = formatListValue(control, mapping.field, cell);
+      return <Badge variant="secondary" className={cn('font-normal', className)} title={title}>{label}</Badge>;
+    }
+    case 'tags': {
+      if (cell === null || cell === undefined || cell === '') return <span className="text-muted-foreground">-</span>;
+      const dict = control.dataSource ?? {};
+      return (
+        <span className="inline-flex flex-wrap gap-1">
+          {String(cell)
+            .split(',')
+            .map((key) => key.trim())
+            .filter(Boolean)
+            .map((key) => (
+              <Badge key={key} variant="outline" className={cn('font-normal', className)}>
+                {dict[key] ?? key}
+              </Badge>
+            ))}
+        </span>
+      );
+    }
+    case 'link':
+      return <LinkCell control={control} value={cell} row={row} label={mapping.field.displayName} />;
+    case 'image':
+      return <ImageCell value={cell} />;
+    case 'file':
+      return <FileCell value={cell} />;
+    case 'color': {
+      const text = String(cell ?? '');
+      if (!text) return <span className="text-muted-foreground">-</span>;
+      return (
+        <span className={cn('inline-flex items-center gap-1.5', className)} title={text}>
+          <span className="h-3.5 w-3.5 rounded border" style={{ background: text }} />
+          <span className="font-mono text-xs">{text}</span>
+        </span>
+      );
+    }
+    case 'icon': {
+      const text = String(cell ?? '');
+      if (!text) return <span className="text-muted-foreground">-</span>;
+      return (
+        <span className={cn('inline-flex items-center gap-1 text-xs', className)} title={text}>
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-muted font-mono text-[9px]">i</span>
+          {text}
+        </span>
+      );
+    }
+    case 'password':
+      return <span className="font-mono text-xs text-muted-foreground">••••••</span>;
+    case 'number':
+    case 'percent':
+    case 'money':
+    case 'gmk':
+    case 'timespan':
+    case 'date':
+    case 'datetime':
+    case 'time': {
+      const text = formatListValue(control, mapping.field, cell);
+      if (!text) return <span className="text-muted-foreground">-</span>;
+      return <span className={cn('tabular-nums', className)} title={title ?? String(cell)}>{text}</span>;
+    }
+    case 'html': {
+      const html = sanitizeHtml(String(cell ?? ''));
+      if (!html) return <span className="text-muted-foreground">-</span>;
+      return <span className={cn('line-clamp-2 block max-w-72 text-sm', className)} dangerouslySetInnerHTML={{ __html: html }} />;
+    }
+    case 'markdown': {
+      const html = sanitizeHtml(renderMarkdown(String(cell ?? '')));
+      if (!html) return <span className="text-muted-foreground">-</span>;
+      return <span className={cn('ai-markdown line-clamp-2 block max-w-72', className)} dangerouslySetInnerHTML={{ __html: html }} />;
+    }
+    case 'json': {
+      const text = typeof cell === 'string' ? cell : JSON.stringify(cell);
+      if (!text) return <span className="text-muted-foreground">-</span>;
+      return (
+        <code className={cn('block max-w-64 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]', className)} title={text}>
+          {text}
+        </code>
+      );
+    }
+    default: {
+      const raw = formatListValue(control, mapping.field, cell);
+      if (raw === '') return <span className="text-muted-foreground">-</span>;
+      const max = control.maxWidth && control.maxWidth > 0 ? control.maxWidth : undefined;
+      const text = max && raw.length > max ? `${raw.slice(0, max)}…` : raw;
+      const isImage = isImageUrl(String(cell ?? ''));
+      return (
+        <span className={cn('block max-w-[28rem] truncate', className)} title={title ?? raw}>
+          {isImage ? <ImageCell value={cell} /> : text}
+        </span>
+      );
+    }
+  }
+}
