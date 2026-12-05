@@ -7,6 +7,7 @@ import {
   formatPercent,
   formatStatValue,
   formatTimeSpan,
+  groupFieldsByCategory,
   resolveListControl,
   resolveSearchControl,
 } from '@/lib/fieldControls';
@@ -96,5 +97,25 @@ describe('格式化', () => {
     expect(formatStatValue(mapping({ name: 'Id', primaryKey: true }), 100)).toBe('总计');
     expect(formatStatValue(mapping({ name: 'Amount', typeName: 'Decimal', itemType: 'Money' }), 1234.5)).toBe('¥1,234.50');
     expect(formatStatValue(mapping({ name: 'Rate', typeName: 'Double', itemType: 'Percent', scale: 0 }), 0.5)).toBe('50%');
+  });
+});
+
+describe('表单分组', () => {
+  it('无分类字段归入默认组并置首，其余按首次出现顺序', () => {
+    const groups = groupFieldsByCategory([
+      mapping({ name: 'Name', category: '基本' }),
+      mapping({ name: 'Enable' }),
+      mapping({ name: 'Secret', category: ' 扩展 ' }),
+      mapping({ name: 'Remark', category: '基本' }),
+    ]);
+    expect(groups.map(([category]) => category)).toEqual(['', '基本', '扩展']);
+    expect(groups[0]?.[1].map((x) => x.field.name)).toEqual(['Enable']);
+    expect(groups[1]?.[1].map((x) => x.field.name)).toEqual(['Name', 'Remark']);
+  });
+
+  it('全部无分类时只有一个默认组', () => {
+    const groups = groupFieldsByCategory([mapping({ name: 'A' }), mapping({ name: 'B', category: '  ' })]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.[0]).toBe('');
   });
 });

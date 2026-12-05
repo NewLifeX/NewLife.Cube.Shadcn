@@ -16,6 +16,7 @@ import ConfirmDialog from '@/components/ui/confirm-dialog';
 import FieldInput, { isWideWidget } from '@/components/FieldInput';
 import CellValue from '@/components/items/CellValue';
 import type { TreeSelectContext } from '@/components/items/TreeSelect';
+import { groupFieldsByCategory } from '@/lib/fieldControls';
 import { sanitizeRichFields } from '@/lib/richText';
 import { cn } from '@/lib/utils';
 import { useT } from '@/stores/app';
@@ -56,12 +57,6 @@ function nameOf(mapping: FieldMapping): string {
 function descriptionOf(mapping: FieldMapping): string | undefined {
   const value = asRecord(mapping.field).description;
   return value ? String(value) : undefined;
-}
-
-/** 字段分类 */
-function categoryOf(mapping: FieldMapping): string {
-  const value = asRecord(mapping.field).category;
-  return value ? String(value) : '';
 }
 
 /** 表单模型快照（判断是否有未保存修改） */
@@ -114,16 +109,7 @@ export default function FormPanel({
     return { ...map, ...localErrors };
   }, [fieldErrors, fields, localErrors]);
 
-  const groups = useMemo(() => {
-    const map = new Map<string, FieldMapping[]>();
-    for (const field of fields) {
-      const key = categoryOf(field) || '';
-      const list = map.get(key) ?? [];
-      list.push(field);
-      map.set(key, list);
-    }
-    return [...map.entries()];
-  }, [fields]);
+  const groups = useMemo(() => groupFieldsByCategory(fields), [fields]);
 
   const isDetail = mode === 'detail';
   const dirty = snapshot(model) !== initial.current;

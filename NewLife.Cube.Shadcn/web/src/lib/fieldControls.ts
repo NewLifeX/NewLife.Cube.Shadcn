@@ -467,3 +467,28 @@ export function buildSubmitData(
   }
   return data;
 }
+
+/**
+ * 按字段 Category 分组：无分类字段归入默认组（键为空串）并置首，其余分类按首次出现顺序。
+ *
+ * @param fields 字段映射
+ * @returns [分类, 字段列表] 数组；全部无分类时只有一个默认组
+ */
+export function groupFieldsByCategory(fields: FieldMapping[]): [string, FieldMapping[]][] {
+  const defaults: FieldMapping[] = [];
+  const map = new Map<string, FieldMapping[]>();
+  for (const field of fields) {
+    const value = asRecord(field.field).category;
+    const key = value ? String(value).trim() : '';
+    if (!key) {
+      defaults.push(field);
+      continue;
+    }
+    const list = map.get(key) ?? [];
+    list.push(field);
+    map.set(key, list);
+  }
+  const groups = [...map.entries()];
+  if (defaults.length) groups.unshift(['', defaults]);
+  return groups;
+}
