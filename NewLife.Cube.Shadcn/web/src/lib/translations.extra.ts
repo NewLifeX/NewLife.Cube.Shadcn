@@ -263,6 +263,8 @@ export const EXTRA_EN: Record<string, string> = {
   表格选择: 'Table picker',
   '选择值集：{0}': 'Select value set: {0}',
   搜索关键字: 'Search keyword',
+  请输入关键字: 'Enter keyword',
+  搜索用户: 'Search users',
   '关键字搜索后点击行选择；多选可跨页勾选。': 'Search by keyword, then click a row. Multi-select keeps selections across pages.',
   '已选 {0} 项': '{0} selected',
   展开: 'Expand',

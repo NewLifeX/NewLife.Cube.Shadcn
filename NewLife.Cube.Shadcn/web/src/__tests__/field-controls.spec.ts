@@ -10,6 +10,7 @@ import {
   groupFieldsByCategory,
   resolveListControl,
   resolveSearchControl,
+  splitSearchControls,
 } from '@/lib/fieldControls';
 
 function mapping(field: Record<string, unknown>, widget: FieldMapping['widget'] = 'text'): FieldMapping {
@@ -31,7 +32,7 @@ describe('搜索控件', () => {
     expect(resolveSearchControl(mapping({ name: 'Enable', typeName: 'Boolean' }, 'switch')).type).toBe('bool');
 
     const dateRange = resolveSearchControl(mapping({ name: 'Start', field: 'CreateTime', end: 'End', kind: 'range', typeName: 'DateTime' }));
-    expect(dateRange).toMatchObject({ type: 'datetimeRange', name: 'CreateTime', end: 'End' });
+    expect(dateRange).toMatchObject({ type: 'datetimeRange', name: 'Start', end: 'End' });
 
     const numberRange = resolveSearchControl(mapping({ name: 'Min', end: 'Max', kind: 'range', typeName: 'Decimal', scale: 2 }));
     expect(numberRange).toMatchObject({ type: 'numberRange', name: 'Min', end: 'Max', scale: 2 });
@@ -50,6 +51,31 @@ describe('搜索控件', () => {
     expect(resolveSearchControl(mapping({ name: 'AreaId', itemType: 'area3' }, 'area')).areaLevel).toBe(3);
     expect(resolveSearchControl(mapping({ name: 'City', lovCode: 'City' }, 'lov')).type).toBe('lov');
     expect(resolveSearchControl(mapping({ name: 'City', lovCode: 'City', multiple: true }, 'lovMulti')).type).toBe('lovMulti');
+  });
+
+  it('itemType=user 渲染远程用户选择', () => {
+    const control = resolveSearchControl(mapping({ name: 'UserId', typeName: 'Int32', itemType: 'user' }));
+    expect(control).toMatchObject({ type: 'user', name: 'UserId' });
+  });
+
+  it('字符串 dataSource 渲染下拉（日志类别/操作）', () => {
+    const control = resolveSearchControl(
+      mapping({ name: 'Category', typeName: 'String', dataSource: { Login: '登录', Logout: '退出' } }),
+    );
+    expect(control.type).toBe('single');
+    expect(control.options).toEqual([
+      { value: 'Login', label: '登录' },
+      { value: 'Logout', label: '退出' },
+    ]);
+  });
+
+  it('关键字项从普通条件中拆出，只有关键字时条件为空', () => {
+    const keyword = mapping({ name: 'q', kind: 'keyword' });
+    const name = mapping({ name: 'Name' });
+    const parts = splitSearchControls([keyword, name]);
+    expect(parts.keyword).toMatchObject({ control: { type: 'keyword', name: 'q' } });
+    expect(parts.controls.map((item) => item.control.name)).toEqual(['Name']);
+    expect(splitSearchControls([keyword]).controls).toEqual([]);
   });
 });
 

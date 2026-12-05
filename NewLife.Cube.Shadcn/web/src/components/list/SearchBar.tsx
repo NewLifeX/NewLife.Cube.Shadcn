@@ -2,7 +2,8 @@
  * 搜索区（C-02）
  *
  * 按 `/meta.search` 的字段元数据渲染全部搜索控件：
- * 关键字、布尔单选、枚举单选/多选、数据源单选/多选、日期/时间区间、数值区间、地区级联、LOV、时长区间。
+ * 布尔单选、枚举单选/多选、数据源单选/多选、日期/时间区间、数值区间、地区级联、LOV、用户模糊选择、时长区间。
+ * 关键字项从普通条件中拆出，固定在「搜索」按钮左侧且不显示标签；只有关键字项时也保留搜索区。
  * 条件较多时默认折叠为两行，可展开；重置一键清空。
  */
 import { useMemo, useState } from 'react';
@@ -13,9 +14,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { resolveSearchControl, type SearchControl } from '@/lib/fieldControls';
+import { splitSearchControls, type SearchControl } from '@/lib/fieldControls';
 import MultiSelect from '@/components/items/MultiSelect';
 import LovSelect from '@/components/items/LovSelect';
+import UserSearchSelect from '@/components/list/UserSearchSelect';
 import FieldInput from '@/components/FieldInput';
 import { useT } from '@/stores/app';
 
@@ -153,6 +155,8 @@ function ControlInput({ field, control, values, onChange, onSearch }: ControlPro
           allowEmpty
         />
       );
+    case 'user':
+      return <UserSearchSelect value={value} onChange={(next) => onChange(control.name, next)} />;
     case 'area':
       return (
         <FieldInput
@@ -188,27 +192,46 @@ function ControlInput({ field, control, values, onChange, onSearch }: ControlPro
 export default function SearchBar({ fields, values, onChange, onSearch, onReset, loading }: SearchBarProps) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
-  const controls = useMemo(() => fields.map((field) => ({ field, control: resolveSearchControl(field) })), [fields]);
+  const { keyword, controls } = useMemo(() => splitSearchControls(fields), [fields]);
   const visible = expanded ? controls : controls.slice(0, COLLAPSE_AT);
   const hiddenCount = controls.length - visible.length;
   const hasValue = Object.values(values).some(
     (value) => value !== '' && value !== null && value !== undefined && (!Array.isArray(value) || value.length > 0),
   );
+  const onKeywordKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      onSearch();
+    }
+  };
 
   return (
     <div className="rounded-lg border bg-card p-3" data-testid="search-bar">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {visible.map(({ field, control }) => (
-          <div key={`${field.field.name}-${control.name}`} className="min-w-0 space-y-1">
-            <Label className="block truncate text-xs text-muted-foreground" title={field.field.description}>
-              {t(field.field.displayName ?? field.field.name)}
-            </Label>
-            <ControlInput field={field} control={control} values={values} onChange={onChange} onSearch={onSearch} />
-          </div>
-        ))}
-      </div>
+      {controls.length ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {visible.map(({ field, control }) => (
+            <div key={`${field.field.name}-${control.name}`} className="min-w-0 space-y-1">
+              <Label className="block truncate text-xs text-muted-foreground" title={field.field.description}>
+                {t(field.field.displayName ?? field.field.name)}
+              </Label>
+              <ControlInput field={field} control={control} values={values} onChange={onChange} onSearch={onSearch} />
+            </div>
+          ))}
+        </div>
+      ) : null}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className={cn('flex flex-wrap items-center gap-2', controls.length > 0 && 'mt-3')}>
+        {keyword ? (
+          <Input
+            value={String(values[keyword.control.name] ?? '')}
+            placeholder={t('请输入关键字')}
+            onChange={(event) => onChange(keyword.control.name, event.target.value)}
+            onKeyDown={onKeywordKeyDown}
+            className="h-9 w-full sm:w-56"
+            aria-label={t(keyword.field.field.displayName ?? '关键字')}
+            data-testid="search-keyword"
+          />
+        ) : null}
         <Button size="sm" onClick={onSearch} disabled={loading}>
           <Search className="mr-1 h-3.5 w-3.5" />
           {t('搜索')}

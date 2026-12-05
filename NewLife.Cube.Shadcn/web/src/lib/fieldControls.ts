@@ -30,7 +30,8 @@ export type SearchControlType =
   | 'area'
   | 'lov'
   | 'lovMulti'
-  | 'timeSpanRange';
+  | 'timeSpanRange'
+  | 'user';
 
 /** 搜索控件描述 */
 export interface SearchControl {
@@ -175,6 +176,9 @@ export function resolveSearchControl(mapping: FieldMapping): SearchControl {
     return numeric ? { type: 'numberRange', name, options, scale } : { type: 'text', name, options };
   }
 
+  // 大基数关联（用户等）：远程模糊选择，提交关联编号
+  if (itemTypeOf(field) === 'user') return { type: 'user', name, options: [] };
+
   if (isBooleanField(field)) return { type: 'bool', name, options: [] };
 
   if (options.length) {
@@ -205,6 +209,36 @@ export function resolveSearchControl(mapping: FieldMapping): SearchControl {
     return { type: 'timeSpanRange', name, options, unit: timeSpanUnitOfDescription(field.description) };
   }
   return { type: 'text', name, options };
+}
+
+/** 搜索字段与其控件描述 */
+export interface SearchControlItem {
+  field: FieldMapping;
+  control: SearchControl;
+}
+
+/**
+ * 拆分搜索项：关键字单独取出，其余条件保持原顺序。
+ *
+ * 关键字由页面固定在「搜索」按钮左侧渲染，不作为普通条件显示标签；
+ * 只有关键字、没有其它条件时仍返回 keyword，调用方据此保留搜索区。
+ *
+ * @param fields 搜索字段元数据
+ * @returns 关键字项与普通条件项
+ * @example splitSearchControls([{ field: { name: 'q', kind: 'keyword' } }]).controls // []
+ */
+export function splitSearchControls(fields: FieldMapping[]): { keyword?: SearchControlItem; controls: SearchControlItem[] } {
+  const controls: SearchControlItem[] = [];
+  let keyword: SearchControlItem | undefined;
+  for (const field of fields) {
+    const control = resolveSearchControl(field);
+    if (control.type === 'keyword') {
+      keyword ??= { field, control };
+      continue;
+    }
+    controls.push({ field, control });
+  }
+  return { keyword, controls };
 }
 
 /**
