@@ -10,7 +10,7 @@ import { getFieldValue, resolveUrl } from '@newlifex/cube';
 import { Check, Download, FileText, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { resolveListControl, formatListValue, type ListControl } from '@/lib/fieldControls';
+import { resolveListControl, formatJsonText, formatListValue, jsonPreview, type ListControl } from '@/lib/fieldControls';
 import { sanitizeHtml, isImageUrl } from '@/lib/sanitize';
 import { renderMarkdown } from '@/lib/markdown';
 
@@ -149,7 +149,7 @@ function LinkCell({ control, value, row, label }: { control: ListControl; value:
 }
 
 /** 按列控件渲染单元格 */
-export default function CellValue({ mapping, value, row }: { mapping: FieldMapping; value?: unknown; row: Record<string, unknown> }) {
+export default function CellValue({ mapping, value, row, full = false }: { mapping: FieldMapping; value?: unknown; row: Record<string, unknown>; full?: boolean }) {
   const control = resolveListControl(mapping);
   const raw = value === undefined ? preferredValue(mapping, row) : value;
   const cell = raw;
@@ -236,9 +236,16 @@ export default function CellValue({ mapping, value, row }: { mapping: FieldMappi
     case 'json': {
       const text = typeof cell === 'string' ? cell : JSON.stringify(cell);
       if (!text) return <span className="text-muted-foreground">-</span>;
+      if (full) {
+        return (
+          <pre className={cn('max-h-80 overflow-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap break-all', className)}>
+            {formatJsonText(text)}
+          </pre>
+        );
+      }
       return (
-        <code className={cn('block max-w-64 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]', className)} title={text}>
-          {text}
+        <code className={cn('block max-w-64 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]', className)} title={formatJsonText(text)}>
+          {jsonPreview(text, 60)}
         </code>
       );
     }

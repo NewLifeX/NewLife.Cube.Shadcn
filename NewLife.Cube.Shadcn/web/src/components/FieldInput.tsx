@@ -8,7 +8,7 @@
  * 颜色/图标选择、Map 字段、大文本全宽；字段说明与必填标记统一在这里渲染。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Code2, Eye, Pencil } from 'lucide-react';
+import { Code2, Eye, Minimize2, Pencil } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
@@ -153,7 +153,15 @@ export default function FieldInput({ mapping, value, onChange, type, recordId, d
     try {
       onChange(JSON.stringify(JSON.parse(String(value ?? '{}')), null, 2));
     } catch {
-      /* 非法 Json 时保持原样，由后端校验 */
+      /* 非法 Json 时保持原样，由表单校验拦截 */
+    }
+  };
+
+  const compactJson = () => {
+    try {
+      onChange(JSON.stringify(JSON.parse(String(value ?? '{}'))));
+    } catch {
+      /* 非法 Json 时保持原样，由表单校验拦截 */
     }
   };
 
@@ -405,9 +413,12 @@ export default function FieldInput({ mapping, value, onChange, type, recordId, d
     case 'json':
       return Wrapper(<>
           <div className="rounded-md border">
-            <div className="flex items-center justify-end border-b px-2 py-1">
+            <div className="flex items-center justify-end gap-1 border-b px-2 py-1">
               <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={formatJson} disabled={readOnly}>
                 <Code2 className="mr-1 h-3 w-3" />{t('格式化')}
+              </Button>
+              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={compactJson} disabled={readOnly}>
+                <Minimize2 className="mr-1 h-3 w-3" />{t('压缩')}
               </Button>
             </div>
             <Textarea

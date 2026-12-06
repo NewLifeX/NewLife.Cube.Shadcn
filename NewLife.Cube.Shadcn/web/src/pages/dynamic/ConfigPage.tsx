@@ -15,6 +15,7 @@ import FieldInput, { isWideWidget } from '@/components/FieldInput';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
 import { ErrorState, LoadingPage, UnsupportedPage } from '@/pages/status/StatusPages';
 import { sanitizeRichFields } from '@/lib/richText';
+import { validateJsonFields } from '@/lib/fieldControls';
 import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
 import { useT } from '@/stores/app';
@@ -110,9 +111,12 @@ export default function ConfigPage({ type, title, onSaved }: ConfigPageProps) {
   const save = async () => {
     const cleaned = sanitizeRichFields(fields, model);
     if (cleaned !== model) setModel(cleaned);
-    const invalid = validateRequiredFields(fields, cleaned, (name) =>
-      resolveModelKey(fields.find((f) => nameOf(f) === name)?.field ?? { name }, cleaned),
-    );
+    const invalid = [
+      ...validateRequiredFields(fields, cleaned, (name) =>
+        resolveModelKey(fields.find((f) => nameOf(f) === name)?.field ?? { name }, cleaned),
+      ),
+      ...validateJsonFields(fields, cleaned, t('JSON 格式不正确')),
+    ];
     if (invalid.length) {
       setFieldErrors(
         invalid.map((item) => {

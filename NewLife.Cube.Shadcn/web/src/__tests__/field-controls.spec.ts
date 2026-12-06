@@ -3,19 +3,39 @@ import { describe, expect, it } from 'vitest';
 import type { FieldMapping } from '@newlifex/cube';
 import {
   formatGmk,
+  formatJsonText,
   formatNumber,
   formatPercent,
   formatStatValue,
   formatTimeSpan,
   groupFieldsByCategory,
+  jsonPreview,
   resolveListControl,
   resolveSearchControl,
   splitSearchControls,
+  validateJsonFields,
 } from '@/lib/fieldControls';
 
 function mapping(field: Record<string, unknown>, widget: FieldMapping['widget'] = 'text'): FieldMapping {
   return { widget, field: { name: String(field.name ?? 'F'), ...field } } as unknown as FieldMapping;
 }
+
+describe('JSON 字段', () => {
+  it('格式化、摘要与非法保留', () => {
+    expect(formatJsonText('{"a":1}')).toBe('{\n  "a": 1\n}');
+    expect(formatJsonText('{bad')).toBe('{bad');
+    expect(jsonPreview('{\n  "a": 1\n}', 5)).toBe('{"a":…');
+  });
+
+  it('非法 JSON 产生字段级错误', () => {
+    const fields = [mapping({ name: 'Config', itemType: 'json' })];
+
+    expect(validateJsonFields(fields, { Config: '{bad' }, 'JSON 格式不正确')).toEqual([
+      { name: 'Config', message: 'JSON 格式不正确' },
+    ]);
+    expect(validateJsonFields(fields, { Config: '{"a":1}' }, 'JSON 格式不正确')).toEqual([]);
+  });
+});
 
 describe('搜索控件', () => {
   it('带 dataSource 的整型字段渲染下拉而不是数值区间', () => {

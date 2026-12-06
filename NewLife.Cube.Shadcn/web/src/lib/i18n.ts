@@ -61,6 +61,8 @@ const en: Record<string, string> = {
   编辑: 'Edit',
   新增: 'New',
   详情: 'Detail',
+  格式化: 'Format',
+  压缩: 'Compress',
   操作: 'Actions',
   合计: 'Total',
   上一页: 'Previous',

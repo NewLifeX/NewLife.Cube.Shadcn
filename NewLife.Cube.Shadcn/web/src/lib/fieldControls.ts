@@ -12,6 +12,7 @@ import {
   timeSpanUnitOfDescription,
   type DataField,
   type FieldMapping,
+  type FieldValidationError,
   type TimeSpanUnit,
 } from '@newlifex/cube';
 
@@ -525,4 +526,57 @@ export function groupFieldsByCategory(fields: FieldMapping[]): [string, FieldMap
   const groups = [...map.entries()];
   if (defaults.length) groups.unshift(['', defaults]);
   return groups;
+}
+
+/**
+ * 校验 JSON 字段语法。非空且无法解析时返回字段级错误。
+ *
+ * @param fields 表单字段
+ * @param model 当前模型
+ * @param message 错误文案
+ * @returns 字段级错误
+ */
+export function validateJsonFields(fields: FieldMapping[], model: Record<string, unknown>, message: string): FieldValidationError[] {
+  const errors: FieldValidationError[] = [];
+  for (const mapping of fields) {
+    const field = mapping.field;
+    if ((field.itemType ?? '').toLowerCase() !== 'json') continue;
+
+    const key = resolveModelKey(field, model);
+    const value = model[key];
+    if (value === null || value === undefined || String(value).trim() === '') continue;
+
+    try {
+      JSON.parse(String(value));
+    } catch {
+      errors.push({ name: field.name, message });
+    }
+  }
+  return errors;
+}
+
+/** 格式化 JSON 文本用于只读详情；非法原文原样返回 */
+export function formatJsonText(value: unknown, indent = 2): string {
+  if (value === null || value === undefined) return '';
+  const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
+  if (!text.trim()) return '';
+  try {
+    return JSON.stringify(JSON.parse(text), null, Math.max(0, indent)) ?? text;
+  } catch {
+    return text;
+  }
+}
+
+/** 列表单行摘要 */
+export function jsonPreview(value: unknown, maxLength = 120): string {
+  if (maxLength <= 0) return '';
+  const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
+  let line = text.trim();
+  try {
+    line = JSON.stringify(JSON.parse(line));
+  } catch {
+    /* 非法原文按原样处理 */
+  }
+  line = line.replace(/[\r\n\t]+/g, ' ');
+  return line.length > maxLength ? `${line.slice(0, maxLength)}…` : line;
 }

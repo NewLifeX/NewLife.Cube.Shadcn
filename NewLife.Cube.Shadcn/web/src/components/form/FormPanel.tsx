@@ -16,7 +16,7 @@ import ConfirmDialog from '@/components/ui/confirm-dialog';
 import FieldInput, { isWideWidget } from '@/components/FieldInput';
 import CellValue from '@/components/items/CellValue';
 import type { TreeSelectContext } from '@/components/items/TreeSelect';
-import { groupFieldsByCategory } from '@/lib/fieldControls';
+import { groupFieldsByCategory, validateJsonFields } from '@/lib/fieldControls';
 import { sanitizeRichFields } from '@/lib/richText';
 import { cn } from '@/lib/utils';
 import { useT } from '@/stores/app';
@@ -136,9 +136,12 @@ export default function FormPanel({
   const submit = () => {
     const cleaned = sanitizeRichFields(fields, model);
     if (cleaned !== model) onChange(cleaned);
-    const invalid = validateRequiredFields(fields, cleaned, (name) =>
-      resolveModelKey(fields.find((f) => nameOf(f) === name)?.field ?? { name }, cleaned),
-    );
+    const invalid = [
+      ...validateRequiredFields(fields, cleaned, (name) =>
+        resolveModelKey(fields.find((f) => nameOf(f) === name)?.field ?? { name }, cleaned),
+      ),
+      ...validateJsonFields(fields, cleaned, t('JSON 格式不正确')),
+    ];
     if (invalid.length) {
       const map: Record<string, string> = {};
       for (const item of invalid) {
@@ -205,7 +208,7 @@ export default function FormPanel({
                         >
                           <p className="text-xs text-muted-foreground" title={descriptionOf(field)}>{field.field.displayName ?? name}</p>
                           <div className="min-h-6 text-sm">
-                            <CellValue mapping={field} value={model[key]} row={model} />
+                            <CellValue mapping={field} value={model[key]} row={model} full={isDetail} />
                           </div>
                         </div>
                       );
