@@ -10,7 +10,7 @@
  * - 单对象配置页分流、无 `/meta` 降级、403/404 状态页
  * - AI 表单智能填充（fill_form 事件桥）、自定义工具栏与字段渲染器、preset
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, Eye, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, Wrench,
@@ -40,12 +40,21 @@ import type { TreeSelectContext } from '@/components/items/TreeSelect';
 import { buildSubmitData, formatStatValue } from '@/lib/fieldControls';
 import { subscribeAiFill } from '@/lib/aiFill';
 import { clearAiListQuery, setAiListQuery } from '@/lib/aiContext';
+import {
+  buildListParams,
+  hasIndependentBusinessFilter,
+  isSameViewOperation,
+  isTenantMemberPath,
+  pageScopeKey,
+  parsePageScope,
+  type ViewOperation,
+} from '@/lib/listScope';
 import { getCellRenderer, getPageComponent, getToolbarRenderer } from '@/lib/renderers';
 import { toast } from '@/lib/toast';
 import { useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
-import { useMenuStore } from '@/stores/menu';
-import api from '@/api';
+import { resolveListHeader, useMenuStore } from '@/stores/menu';
+import api, { silentApi } from '@/api';
 
 /** 仅保留有值的查询参数 */
 function compact(values: Record<string, unknown>): Record<string, unknown> {
@@ -104,11 +113,29 @@ function csvCell(value: unknown): string {
 /** 元数据加载状态 */
 type MetaState = 'loading' | 'ready' | 'notFound' | 'forbidden' | 'failed' | 'unsupported';
 
+/** 二次确认配置 */
+interface ConfirmOptions {
+  title: string;
+  message: string;
+  confirmText?: string;
+  requireText?: string;
+  danger?: boolean;
+}
+
 export default function DynamicPage() {
   const location = useLocation();
   const routePath = location.pathname;
+  // 仅租户成员入口启用路由 tenantId 作用域；普通实体 URL 上的 tenantId 按原逻辑保留，不强制覆盖筛选
+  const isTenantMemberPage = isTenantMemberPath(routePath);
+  const pageScope = useMemo(
+    () => (isTenantMemberPage ? parsePageScope(location.search) : {}),
+    [isTenantMemberPage, location.search],
+  );
+  const scopeKey = useMemo(() => pageScopeKey(pageScope), [pageScope]);
+  const viewKey = `${routePath}|${scopeKey}`;
   const t = useT();
   const userInfo = useUserStore((s) => s.userInfo);
+  const flatMenus = useMenuStore((s) => s.flatMenus);
 
   // 每个实体路径一个页面 Store；菜单权限与用户权限动态读取（菜单异步加载）
   const usePage = useMemo(
@@ -121,13 +148,14 @@ export default function DynamicPage() {
         () => useUserStore.getState().userInfo?.permission,
         () => useUserStore.getState().userInfo?.isSystemAdmin === true,
       ),
-    [routePath],
+    [routePath, scopeKey],
   );
   const page = usePage();
   const CustomPage = useMemo(() => getPageComponent(routePath), [routePath]);
 
   const [metaState, setMetaState] = useState<MetaState>('loading');
   const [metaError, setMetaError] = useState('');
+  const [listError, setListError] = useState('');
   const [searchForm, setSearchForm] = useState<Record<string, unknown>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<'table' | 'chart'>('table');
@@ -154,14 +182,12 @@ export default function DynamicPage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   // 二次确认
-  const [confirmState, setConfirmState] = useState<{
-    title: string;
-    message: string;
-    confirmText?: string;
-    requireText?: string;
-    danger?: boolean;
-    action: () => void | Promise<void>;
-  } | null>(null);
+  const [confirmState, setConfirmState] = useState<(ConfirmOptions & {
+    /** 每次确认唯一令牌；取消或新开确认后旧回调失效 */
+    token: number;
+    operation: ViewOperation;
+    action: (operation: ViewOperation, isActive: () => boolean) => void | Promise<void>;
+  }) | null>(null);
   const [confirmValue, setConfirmValue] = useState('');
   const [confirmLoading, setConfirmLoading] = useState(false);
 
@@ -172,23 +198,79 @@ export default function DynamicPage() {
   const importRef = useRef<HTMLInputElement>(null);
   const userKey = userInfo?.id ?? userInfo?.name;
 
-  /** 搜索/排序参数合并 */
+  /** 搜索/排序参数合并；入口 tenantId 始终保留且不可被筛选条件覆盖 */
   const queryParams = useCallback(
-    (extra?: Record<string, unknown>) => ({
-      ...searchRef.current,
-      ...(sort ? { sort: sort.field, desc: sort.desc } : {}),
-      ...extra,
-    }),
-    [sort],
+    (extra?: Record<string, unknown>) => buildListParams(pageScope, { search: searchRef.current, sort, extra }),
+    [pageScope, sort],
+  );
+
+  const viewKeyRef = useRef(viewKey);
+  const scopeEpochRef = useRef(0);
+  const listSeqRef = useRef(0);
+  const confirmSeqRef = useRef(0);
+  const activeConfirmTokenRef = useRef(0);
+
+  /** 绑定当前视图作用域，供确认与异步操作在执行前后校验 */
+  const captureOperation = useCallback(
+    (): ViewOperation => ({ viewKey, epoch: scopeEpochRef.current }),
+    [viewKey],
+  );
+
+  /** 仅当路由与 tenantId 代数均未变化时继续应用结果 */
+  const isOperationCurrent = useCallback(
+    (operation: ViewOperation) => isSameViewOperation(operation, viewKeyRef.current, scopeEpochRef.current),
+    [],
   );
 
   const loadData = useCallback(
-    (extra?: Record<string, unknown>) => usePage.getState().loadData(queryParams(extra)).catch(() => {}),
-    [queryParams, usePage],
+    async (extra?: Record<string, unknown>) => {
+      const operation = captureOperation();
+      const seq = ++listSeqRef.current;
+      if (isOperationCurrent(operation)) setListError('');
+      usePage.setState({ loading: true });
+      try {
+        const pagination = usePage.getState().pagination;
+        const params: Record<string, unknown> = {
+          ...(pagination.pageIndex > 1 ? { pageIndex: pagination.pageIndex } : {}),
+          ...(pagination.pageSize !== 20 ? { pageSize: pagination.pageSize } : {}),
+          ...queryParams(extra),
+        };
+        const res = await silentApi.page.getList(routePath, params);
+        // 只接受最新一次请求且仍在同一作用域的结果，防止快速排序与 A→B→A 旧响应回填
+        if (seq !== listSeqRef.current || !isOperationCurrent(operation)) return;
+
+        const nextPagination = res.page
+          ? { totalCount: res.page.totalCount, pageIndex: res.page.pageIndex, pageSize: res.page.pageSize }
+          : pagination;
+        usePage.setState({ tableData: res.data ?? [], pagination: nextPagination, statData: res.stat ?? null, loading: false });
+        setListError('');
+      } catch (err) {
+        if (seq !== listSeqRef.current || !isOperationCurrent(operation)) return;
+        usePage.setState({ loading: false });
+        // 列表错误（含租户入口参数缺失、无权限等）留在页面内展示，不依赖全局 toast
+        setListError((err as Error)?.message || t('加载失败'));
+      }
+    },
+    [captureOperation, isOperationCurrent, queryParams, routePath, t, usePage],
   );
 
-  // 初始化：字段 → 数据 → 列偏好
-  useEffect(() => {
+  // 初始化：字段 → 数据 → 列偏好；layout 阶段更新作用域引用并关闭弹窗，避免旧异步响应在提交与 effect 之间回填
+  useLayoutEffect(() => {
+    viewKeyRef.current = viewKey;
+    scopeEpochRef.current += 1;
+    listSeqRef.current += 1;
+    setListError('');
+    activeConfirmTokenRef.current = 0;
+    setConfirmState(null);
+    setConfirmValue('');
+    setConfirmLoading(false);
+    setFormOpen(false);
+    setFormModel({});
+    setFormErrors([]);
+    setFormGeneralError('');
+    setRecordId(0);
+    setImportResult(null);
+    setSubmitting(false);
     setSearchForm({});
     setSelected(new Set());
     setViewMode('table');
@@ -215,7 +297,7 @@ export default function DynamicPage() {
           return;
         }
         setMetaState('ready');
-        if (state.listFields.length) await usePage.getState().loadData({}).catch(() => {});
+        if (state.listFields.length) await loadData({});
       } catch (err) {
         if (cancelled) return;
         const apiError = err as ApiError;
@@ -232,7 +314,7 @@ export default function DynamicPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routePath, userKey]);
+  }, [routePath, userKey, scopeKey]);
 
   // AI 智能填充：合并到表单并打开弹窗
   useEffect(
@@ -288,8 +370,8 @@ export default function DynamicPage() {
       return;
     }
     let cancelled = false;
-    void api.page
-      .getList(routePath, { pageSize: 500 })
+    void silentApi.page
+      .getList(routePath, buildListParams(pageScope, { extra: { pageSize: 500 } }))
       .then((res) => {
         if (!cancelled) setTreeSourceRows(Array.isArray(res.data) ? (res.data as Record<string, unknown>[]) : []);
       })
@@ -299,7 +381,7 @@ export default function DynamicPage() {
     return () => {
       cancelled = true;
     };
-  }, [treeField, routePath]);
+  }, [treeField, routePath, pageScope]);
 
   const formTreeRows = useMemo(
     () =>
@@ -393,6 +475,28 @@ export default function DynamicPage() {
     setSelected((prev) => (prev.size === keys.length ? new Set() : new Set(keys)));
   };
 
+  /** 打开二次确认：绑定创建时的路由 + tenantId，并用唯一 token 限制异步回调 */
+  const openConfirm = useCallback(
+    (options: ConfirmOptions, action: (operation: ViewOperation, isActive: () => boolean) => void | Promise<void>) => {
+      const operation = captureOperation();
+      const token = ++confirmSeqRef.current;
+      activeConfirmTokenRef.current = token;
+      const isActive = () => activeConfirmTokenRef.current === token && isOperationCurrent(operation);
+      setConfirmValue('');
+      setConfirmLoading(false);
+      setConfirmState({
+        ...options,
+        token,
+        operation,
+        action: async (current) => {
+          if (!isActive() || !isOperationCurrent(current)) return;
+          await action(current, isActive);
+        },
+      });
+    },
+    [captureOperation, isOperationCurrent],
+  );
+
   // CRUD
   const openAdd = () => {
     setFormMode('add');
@@ -403,9 +507,12 @@ export default function DynamicPage() {
     setFormOpen(true);
   };
   const openEdit = async (row: Record<string, unknown>) => {
+    const operation = captureOperation();
     try {
       const id = getFieldValue(row, pkField) as string | number;
       const data = await usePage.getState().getDetail(id);
+      // 切换租户/路由后旧详情响应不得回填到当前视图
+      if (!isOperationCurrent(operation)) return;
       setFormMode('edit');
       setRecordId(Number(id) || 0);
       setFormModel({ ...(data as Record<string, unknown>) });
@@ -413,23 +520,28 @@ export default function DynamicPage() {
       setFormGeneralError('');
       setFormOpen(true);
     } catch (err) {
+      if (!isOperationCurrent(operation)) return;
       toast.error((err as Error)?.message || t('加载失败'));
     }
   };
   const openDetail = async (row: Record<string, unknown>) => {
+    const operation = captureOperation();
     try {
       const id = getFieldValue(row, pkField) as string | number;
       const data = await usePage.getState().getDetail(id);
+      if (!isOperationCurrent(operation)) return;
       setFormMode('detail');
       setRecordId(Number(id) || 0);
       setFormModel({ ...((data as Record<string, unknown>) ?? {}) });
       setFormOpen(true);
     } catch (err) {
+      if (!isOperationCurrent(operation)) return;
       toast.error((err as Error)?.message || t('加载失败'));
     }
   };
 
   const doSubmit = async (keepOpen = false, override?: Record<string, unknown>) => {
+    const operation = captureOperation();
     const model = override ?? formModel;
     setSubmitting(true);
     setFormErrors([]);
@@ -442,6 +554,7 @@ export default function DynamicPage() {
       const payload = buildSubmitData(fields, model, pkField, formMode === 'edit');
       if (formMode === 'edit') await usePage.getState().update(payload);
       else await usePage.getState().add(payload);
+      if (!isOperationCurrent(operation)) return;
       toast.success(t('保存成功'));
       if (keepOpen) {
         setFormModel({});
@@ -450,76 +563,81 @@ export default function DynamicPage() {
       }
       loadData();
     } catch (err) {
+      if (!isOperationCurrent(operation)) return;
       const apiError = err as ApiError;
       if (apiError?.fieldErrors?.length) setFormErrors(apiError.fieldErrors);
       setFormGeneralError(apiError?.message || t('保存失败请检查表单'));
     } finally {
-      setSubmitting(false);
+      if (isOperationCurrent(operation)) setSubmitting(false);
     }
   };
 
   const removeRow = (row: Record<string, unknown>) => {
     const id = getFieldValue(row, pkField) as string | number;
     const label = getFieldValue(row, 'name') ?? getFieldValue(row, 'Name') ?? getFieldValue(row, 'title') ?? id;
-    setConfirmValue('');
-    setConfirmState({
-      title: t('确认删除'),
-      message: `${t('确认删除')} ${label}？`,
-      danger: true,
-      confirmText: t('删除'),
-      action: async () => {
+    openConfirm(
+      { title: t('确认删除'), message: `${t('确认删除')} ${label}？`, danger: true, confirmText: t('删除') },
+      async (operation, isActive) => {
         await usePage.getState().remove(id);
+        if (!isActive() || !isOperationCurrent(operation)) return;
         toast.success(t('删除成功'));
         loadData();
       },
-    });
+    );
   };
 
   const restoreRow = async (row: Record<string, unknown>) => {
+    const operation = captureOperation();
     const id = getFieldValue(row, pkField) as string | number;
     try {
       await usePage.getState().restore(id);
+      if (!isOperationCurrent(operation)) return;
       toast.success(t('恢复成功'));
       loadData();
     } catch (err) {
+      if (!isOperationCurrent(operation)) return;
       toast.error((err as Error)?.message || t('操作失败'));
     }
   };
 
   const removeSelected = () => {
     if (!selected.size) return;
-    setConfirmValue('');
-    setConfirmState({
-      title: t('删除选中'),
-      message: t('确定删除选中的 {0} 条记录吗？', selected.size),
-      danger: true,
-      confirmText: t('删除'),
-      action: async () => {
-        await usePage.getState().deleteSelect([...selected]);
+    // 捕获当时的选中键，确认后不再随选中集变化扩大删除范围
+    const keys = [...selected];
+    openConfirm(
+      { title: t('删除选中'), message: t('确定删除选中的 {0} 条记录吗？', keys.length), danger: true, confirmText: t('删除') },
+      async (operation, isActive) => {
+        await usePage.getState().deleteSelect(keys);
+        if (!isActive() || !isOperationCurrent(operation)) return;
         toast.success(t('删除成功'));
         setSelected(new Set());
         loadData();
       },
-    });
+    );
   };
 
   /** 批量启用/停用（/enableSelect、/disableSelect） */
   const setEnabledSelected = async (enable: boolean) => {
     if (!selected.size) return;
+    const operation = captureOperation();
+    const keys = [...selected];
     try {
-      await api.client.post(`${routePath}/${enable ? 'enableSelect' : 'disableSelect'}`, { keys: [...selected].join(',') });
+      await api.client.post(`${routePath}/${enable ? 'enableSelect' : 'disableSelect'}`, { keys: keys.join(',') });
+      if (!isOperationCurrent(operation)) return;
       toast.success(enable ? t('批量启用成功') : t('批量停用成功'));
       setSelected(new Set());
       loadData();
     } catch (err) {
+      if (!isOperationCurrent(operation)) return;
       toast.error((err as Error)?.message || t('操作失败'));
     }
   };
 
   /** 导出：带鉴权下载 + 失败提示；沿用当前查询条件，导出结果与列表一致 */
   const exportFile = async (format: string) => {
+    const operation = captureOperation();
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(searchRef.current)) {
+    for (const [key, value] of Object.entries(buildListParams(pageScope, { search: searchRef.current }))) {
       if (value === null || value === undefined || value === '') continue;
       params.append(key, String(value));
     }
@@ -540,6 +658,7 @@ export default function DynamicPage() {
         throw new Error(body?.message || t('导出失败'));
       }
       const blob = await res.blob();
+      if (!isOperationCurrent(operation)) return;
       const matched = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
       const name = matched?.[1] ? decodeURIComponent(matched[1]) : `${page.entity?.name || 'data'}_${Date.now()}.${EXPORT_EXT[format] ?? 'dat'}`;
       const link = document.createElement('a');
@@ -547,25 +666,28 @@ export default function DynamicPage() {
       link.download = name;
       link.click();
       URL.revokeObjectURL(link.href);
-      toast.success(t('导出成功'));
+      if (isOperationCurrent(operation)) toast.success(t('导出成功'));
     } catch (err) {
-      toast.error((err as Error)?.message || t('导出失败'));
+      if (isOperationCurrent(operation)) toast.error((err as Error)?.message || t('导出失败'));
     }
   };
 
   /** 导入：单入口自动识别格式 */
   const doImport = async (event: ChangeEvent<HTMLInputElement>) => {
+    const operation = captureOperation();
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     setImportResult(null);
     try {
       const res = await usePage.getState().importFile(file);
+      if (!isOperationCurrent(operation)) return;
       const message = res?.message || t('导入成功');
       setImportResult({ ok: true, message, file: file.name, report: normalizeImportReport(res?.data) });
       toast.success(message);
       loadData();
     } catch (err) {
+      if (!isOperationCurrent(operation)) return;
       const message = (err as Error)?.message || t('导入失败');
       setImportResult({ ok: false, message, file: file.name, report: normalizeImportReport(null) });
       toast.error(message);
@@ -587,10 +709,14 @@ export default function DynamicPage() {
   };
 
   /** 开发操作：备份/还原/备份导出/清空 */
-  const develop = async (act: 'Backup' | 'Restore' | 'BackupAndExport' | 'Clear') => {
+  const develop = async (act: 'Backup' | 'Restore' | 'BackupAndExport' | 'Clear', isActive?: () => boolean) => {
+    const operation = captureOperation();
+    const stillActive = () => isOperationCurrent(operation) && (!isActive || isActive());
+    if (!stillActive()) return;
     try {
       if (act === 'BackupAndExport') {
         const res = await api.client.get(`${routePath}/Develop`, { params: { act }, responseType: 'blob' });
+        if (!stillActive()) return;
         const blob = new Blob([res.data as BlobPart], { type: 'application/gzip' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -602,15 +728,18 @@ export default function DynamicPage() {
         return;
       }
       await api.client.get(`${routePath}/Develop`, { params: { act } });
+      if (!stillActive()) return;
       toast.success(act === 'Clear' ? t('删除成功') : t('保存成功'));
       loadData();
     } catch (err) {
+      if (!stillActive()) return;
       toast.error((err as Error)?.message || t('修改失败'));
     }
   };
 
   /** 元数据自定义按钮 */
   const runMetaAction = async (item: ToolbarItem, file?: File) => {
+    const operation = captureOperation();
     try {
       const include = item.include?.length ? item.include : ['keys'];
       const payload: Record<string, unknown> = {};
@@ -618,19 +747,24 @@ export default function DynamicPage() {
         if (field.toLowerCase() === 'keys') payload.keys = [...selected].join(',');
         else if (field in searchRef.current) payload[field] = searchRef.current[field];
       }
+      // 有路由租户作用域时剔除 TenantId 大小写变体并只保留唯一 tenantId；其他实体页保留原筛选
+      const scopedPayload = buildListParams(pageScope, { search: payload });
+      if (!isOperationCurrent(operation)) return;
       if (file) {
         const form = new FormData();
         form.append('file', file);
-        for (const [key, value] of Object.entries(payload)) form.append(key, String(value ?? ''));
+        for (const [key, value] of Object.entries(scopedPayload)) form.append(key, String(value ?? ''));
         const url = item.url || `${routePath}/${item.action ?? item.name}`;
         await api.client.request({ url, method: item.method || 'POST', data: form });
       } else if (item.kind === 'request') {
         const url = item.url || `${routePath}/${item.action ?? item.name}`;
-        await api.client.request({ url, method: item.method || 'GET', params: payload });
+        await api.client.request({ url, method: item.method || 'GET', params: scopedPayload });
       }
+      if (!isOperationCurrent(operation)) return;
       toast.success(t('操作成功'));
       loadData();
     } catch (err) {
+      if (!isOperationCurrent(operation)) return;
       toast.error((err as Error)?.message || t('操作失败'));
     }
   };
@@ -694,7 +828,11 @@ export default function DynamicPage() {
 
   const totalPages = Math.max(1, Math.ceil(page.pagination.totalCount / Math.max(1, page.pagination.pageSize)));
   const hasSearch = Object.keys(searchRef.current).length > 0;
-  const title = page.entity?.displayName || routePath.split('/').filter(Boolean).pop() || '';
+  const hasBusinessSearch = hasIndependentBusinessFilter(searchRef.current, { excludeTenant: isTenantMemberPage });
+  // 租户成员页没有有效路由 tenantId 时不放行危险操作；其他实体页的 TenantId 仍算有效业务筛选
+  const canDeleteAll = page.canDelete && hasBusinessSearch && (!isTenantMemberPage || !!pageScope.tenantId);
+  const fallbackTitle = page.entity?.displayName || routePath.split('/').filter(Boolean).pop() || '';
+  const header = resolveListHeader(flatMenus, routePath, fallbackTitle);
 
   const doSearch = () => {
     const params = compact(searchForm);
@@ -728,23 +866,36 @@ export default function DynamicPage() {
 
   return (
     <div className="space-y-3" data-testid="entity-page">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-semibold">{title}</h1>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2" data-testid="list-page-header">
+        <div className="min-w-0 flex-1 basis-48">
+          <h1 className="truncate text-lg font-semibold" title={header.title} data-testid="list-page-title">
+            {header.title}
+          </h1>
           <p className="text-xs text-muted-foreground">
             {t('共 {0} 条', page.pagination.totalCount)}
             {page.pageSetting?.isReadOnly ? ` · ${t('只读')}` : ''}
             {treeField ? ` · ${t('树形')}` : ''}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ColumnSetting fields={allListFields} order={columnOrder} hidden={columnHidden} fixed={columnFixed} onSave={saveColumns} onReset={resetColumns} />
-          <Button variant="outline" size="sm" onClick={() => void switchView(viewMode)}>
-            {viewMode === 'table' ? t('图表') : t('表格')}
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => loadData()} title={t('刷新')}>
-            <RefreshCw className="h-4 w-4" />
-          </Button>
+        <div className="flex w-full min-w-0 flex-col items-stretch gap-1 sm:w-auto sm:items-end">
+          {header.remark && (
+            <p
+              className="max-w-full truncate text-xs text-muted-foreground sm:max-w-[60vw]"
+              title={header.remark}
+              data-testid="list-page-remark"
+            >
+              {header.remark}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <ColumnSetting fields={allListFields} order={columnOrder} hidden={columnHidden} fixed={columnFixed} onSave={saveColumns} onReset={resetColumns} />
+            <Button variant="outline" size="sm" onClick={() => void switchView(viewMode)}>
+              {viewMode === 'table' ? t('图表') : t('表格')}
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => loadData()} title={t('刷新')}>
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -757,6 +908,16 @@ export default function DynamicPage() {
           onReset={resetSearch}
           loading={page.loading}
         />
+      )}
+
+      {listError && (
+        <div
+          role="alert"
+          data-testid="list-error"
+          className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+        >
+          {listError}
+        </div>
       )}
 
       {/* 工具栏 */}
@@ -852,23 +1013,26 @@ export default function DynamicPage() {
             <Button variant="outline" size="sm">{t('高级')} <ChevronDown className="ml-1 h-3.5 w-3.5" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {page.canDelete && hasSearch && (
+            {canDeleteAll && (
               <>
                 <DropdownMenuItem
                   className="text-destructive"
                   onClick={() => {
-                    setConfirmValue('');
-                    setConfirmState({
-                      title: t('删除全部'),
-                      message: t('确定删除当前筛选条件下的全部数据吗？'),
-                      danger: true,
-                      confirmText: t('删除'),
-                      action: async () => {
-                        await usePage.getState().deleteAll(searchRef.current);
+                    // 确认时使用的筛选条件在这里固化，切换租户后不得重新计算或扩大范围
+                    const params = buildListParams(pageScope, { search: searchRef.current });
+                    const businessSearch = hasIndependentBusinessFilter(searchRef.current, { excludeTenant: isTenantMemberPage });
+                    const routeScopeValid = !isTenantMemberPage || !!pageScope.tenantId;
+                    if (!businessSearch || !routeScopeValid) return;
+                    openConfirm(
+                      { title: t('删除全部'), message: t('确定删除当前筛选条件下的全部数据吗？'), danger: true, confirmText: t('删除') },
+                      async (operation, isActive) => {
+                        if (!businessSearch || !routeScopeValid || !isActive() || !isOperationCurrent(operation)) return;
+                        await usePage.getState().deleteAll(params);
+                        if (!isActive() || !isOperationCurrent(operation)) return;
                         toast.success(t('删除成功'));
                         loadData();
                       },
-                    });
+                    );
                   }}
                 >
                   <Trash2 className="mr-2 h-3.5 w-3.5" />{t('删除全部')}
@@ -880,16 +1044,12 @@ export default function DynamicPage() {
               <>
                 <DropdownMenuItem onClick={() => void develop('Backup')}>{t('备份')}</DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => {
-                    setConfirmValue('');
-                    setConfirmState({
-                      title: t('还原数据'),
-                      message: t('确定使用备份还原数据表吗？当前数据会被覆盖。'),
-                      danger: true,
-                      confirmText: t('还原'),
-                      action: async () => develop('Restore'),
-                    });
-                  }}
+                  onClick={() =>
+                    openConfirm(
+                      { title: t('还原数据'), message: t('确定使用备份还原数据表吗？当前数据会被覆盖。'), danger: true, confirmText: t('还原') },
+                      async (_operation, isActive) => develop('Restore', isActive),
+                    )
+                  }
                 >
                   {t('还原')}
                 </DropdownMenuItem>
@@ -897,17 +1057,18 @@ export default function DynamicPage() {
                 {!hasSearch && (
                   <DropdownMenuItem
                     className="text-destructive"
-                    onClick={() => {
-                      setConfirmValue('');
-                      setConfirmState({
-                        title: t('清空数据表'),
-                        message: t('确定清空数据表全部数据吗？此操作不可恢复！'),
-                        requireText: 'DELETE',
-                        danger: true,
-                        confirmText: t('清空'),
-                        action: async () => develop('Clear'),
-                      });
-                    }}
+                    onClick={() =>
+                      openConfirm(
+                        {
+                          title: t('清空数据表'),
+                          message: t('确定清空数据表全部数据吗？此操作不可恢复！'),
+                          requireText: 'DELETE',
+                          danger: true,
+                          confirmText: t('清空'),
+                        },
+                        async (_operation, isActive) => develop('Clear', isActive),
+                      )
+                    }
                   >
                     <Wrench className="mr-2 h-3.5 w-3.5" />{t('清空数据表')}
                   </DropdownMenuItem>
@@ -1300,20 +1461,39 @@ export default function DynamicPage() {
         onConfirmValueChange={setConfirmValue}
         loading={confirmLoading}
         onCancel={() => {
+          activeConfirmTokenRef.current = 0;
           setConfirmState(null);
           setConfirmValue('');
+          setConfirmLoading(false);
         }}
         onConfirm={async () => {
-          const action = confirmState?.action;
+          const active = confirmState;
+          const stillActive = () =>
+            !!active && activeConfirmTokenRef.current === active.token && isOperationCurrent(active.operation);
+          // 最终执行前复核：确认已取消、被新确认替换或作用域变化时，禁止旧操作继续回调
+          if (!active || !stillActive()) {
+            if (active && activeConfirmTokenRef.current === active.token) {
+              activeConfirmTokenRef.current = 0;
+              setConfirmState(null);
+              setConfirmValue('');
+              setConfirmLoading(false);
+            }
+            return;
+          }
           setConfirmLoading(true);
           try {
-            await action?.();
-            setConfirmState(null);
-            setConfirmValue('');
+            await active.action(active.operation, stillActive);
+            if (stillActive()) {
+              setConfirmLoading(false);
+              activeConfirmTokenRef.current = 0;
+              setConfirmState(null);
+              setConfirmValue('');
+            }
           } catch (err) {
-            toast.error((err as Error)?.message || t('操作失败'));
-          } finally {
-            setConfirmLoading(false);
+            if (stillActive()) {
+              setConfirmLoading(false);
+              toast.error((err as Error)?.message || t('操作失败'));
+            }
           }
         }}
       />

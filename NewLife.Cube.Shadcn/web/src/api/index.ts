@@ -26,11 +26,25 @@ const API_BASE = (() => {
 
 export { API_BASE };
 
-export const api: CubeApi = createCubeApi({
+/** 统一未授权处理：清理元数据缓存并跳转登录页 */
+function handleUnauthorized() {
+  clearPageMetaCache();
+  const { pathname, search, hash } = window.location;
+  if (pathname.startsWith('/login') || pathname.startsWith('/register') || pathname.startsWith('/forgot-password')) return;
+  const redirect = `${pathname}${search}${hash}`;
+  window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`;
+}
+
+const commonOptions = {
   baseURL: API_BASE,
   tokenHeaderPrefix: 'Bearer ',
   metaCacheScope: () => getLanguage(),
   additionalRequestHeaders: () => ({ 'Accept-Language': getLanguage() }),
+  onUnauthorized: handleUnauthorized,
+};
+
+export const api: CubeApi = createCubeApi({
+  ...commonOptions,
   onFieldError: (fieldErrors) => {
     fieldErrorShown = true;
     toast.error(fieldErrors.map((e) => e.message).join('；'));
@@ -55,13 +69,14 @@ export const api: CubeApi = createCubeApi({
     else if (info.status && info.status >= 500) toast.error(`${info.status} ${info.message}`);
     else if (info.isNetwork) toast.error(info.message || translate('网络异常'));
   },
-  onUnauthorized: () => {
-    clearPageMetaCache();
-    const { pathname, search, hash } = window.location;
-    if (pathname.startsWith('/login') || pathname.startsWith('/register') || pathname.startsWith('/forgot-password')) return;
-    const redirect = `${pathname}${search}${hash}`;
-    window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`;
-  },
 });
+
+/**
+ * 列表等由页面自行展示错误的请求使用。
+ *
+ * 不注册全局业务/响应错误 toast，避免切换租户后过期的列表请求把错误弹到当前页面；
+ * 当前列表错误仍由 DynamicPage 的 list-error 明确展示。
+ */
+export const silentApi: CubeApi = createCubeApi(commonOptions);
 
 export default api;
