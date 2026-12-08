@@ -7,8 +7,8 @@
  * 加载/切换失败在页面内展示后端真实消息一次，不走全局提示；成功后整页刷新。
  */
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Building2, RefreshCw } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Building2, RefreshCw, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -149,6 +149,14 @@ export default function ProfileTenants() {
                           <span className="flex flex-wrap items-center gap-2">
                             <span className={isCurrent ? 'font-semibold' : undefined}>{tenantNameOf(item)}</span>
                             {isCurrent ? <Badge variant="default" data-testid={`tenant-current-badge-${item.tenantId}`}>{t('当前租户')}</Badge> : null}
+                            <Link
+                              to={`/admin/tenant-members?tenantId=${item.tenantId}`}
+                              className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                              data-testid={`tenant-manage-${item.tenantId}`}
+                              title={t('成员管理')}
+                            >
+                              <Users className="h-3 w-3" />{t('成员管理')}
+                            </Link>
                           </span>
                         </TableCell>
                         <TableCell>{item.code || '-'}</TableCell>
