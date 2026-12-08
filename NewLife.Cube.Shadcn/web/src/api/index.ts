@@ -5,9 +5,10 @@
  * - Accept-Language 跟随界面语言，保证服务端元数据/消息同语言
  * - 401 跳转登录页（登录页自身不重复跳转）
  */
-import { clearPageMetaCache, createCubeApi } from '@newlifex/cube';
+import { clearPageMetaCache, createApiClient, createCubeApi } from '@newlifex/cube';
 import type { CubeApi } from '@newlifex/cube';
 import { getLanguage, translate } from '@/lib/i18n';
+import { stripTenantHeadersOnSwitch } from '@/lib/tenants';
 import { toast } from '@/lib/toast';
 
 let fieldErrorShown = false;
@@ -78,5 +79,25 @@ export const api: CubeApi = createCubeApi({
  * 当前列表错误仍由 DynamicPage 的 list-error 明确展示。
  */
 export const silentApi: CubeApi = createCubeApi(commonOptions);
+
+/**
+ * 静默错误版服务接口客户端（/Auth /Cube 等同源服务接口）
+ *
+ * 与 api 共用令牌、Accept-Language 与 401 未授权处理，但不注册全局业务/响应错误提示。
+ * 供由页面自行展示加载/切换错误的接口使用（如“我的租户”），避免同一错误与全局拦截器重复弹出；
+ * 其他页面的全局错误行为不受影响。
+ *
+ * 地址形如 `/Auth/...` 的服务接口由共享包 `resolveRequestUrl` 自动去掉 `/api` 前缀，
+ * 因此这里直接沿用实体基址，不需要再拼一次服务基址（否则会得到 `/api/Auth/...`）。
+ *
+ * 与 api 主客户端一致不设置 withCredentials：整站依赖令牌头 + 同源部署/代理；
+ * 切换租户写入的 HttpOnly Cookie 同样只在同源下生效，旧的 api.user.switchTenant 也是如此。
+ * 另外切换请求发出前会移除 X-Tenant / X-Tenant-Id（见 stripTenantHeadersOnSwitch）。
+ */
+export const silentServiceClient = createApiClient({
+  ...commonOptions,
+  tokenManager: api.tokenManager,
+  onRequestHook: stripTenantHeadersOnSwitch,
+});
 
 export default api;
