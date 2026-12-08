@@ -19,7 +19,7 @@ import { EmptyState, ErrorState, LoadingPage } from '@/pages/status/StatusPages'
 import { toast } from '@/lib/toast';
 import { useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
-import api from '@/api';
+import { silentApi } from '@/api';
 import {
   addMember,
   fetchMembers,
@@ -31,6 +31,10 @@ import {
   type TenantInfo,
   type TenantMember,
 } from '@/lib/tenantMembers';
+
+/** 租户与角色实体路径（区域段不能丢） */
+const TENANT_ENDPOINT = '/Admin/Tenant';
+const ROLE_ENDPOINT = '/Admin/Role';
 
 /** 租户编号：只接受正整数 */
 function parseTenantId(raw: string | null): number {
@@ -63,14 +67,14 @@ export default function TenantMembers() {
     setError('');
     try {
       const [tenantRes, roleRes, list] = await Promise.all([
-        api.client.request<unknown>({ url: `/Admin/Tenant/${tenantId}`, method: 'get' }),
-        api.client.request<unknown>({ url: '/Admin/Role', method: 'get', params: { pageSize: 200 } }),
+        // 与列表一致的区域感知调用：`/api/Admin/Tenant/{id}`、`/api/Admin/Role`
+        silentApi.page.getDetail<Record<string, unknown>>(TENANT_ENDPOINT, tenantId),
+        silentApi.page.getList<Record<string, unknown>>(ROLE_ENDPOINT, { pageSize: 200 }),
         fetchMembers(tenantId),
       ]);
       const info = toTenantInfo(tenantRes.data);
       setTenant(info);
-      const roleBody = (roleRes.data ?? {}) as Record<string, unknown>;
-      const roleRows = Array.isArray(roleBody.data) ? (roleBody.data as Record<string, unknown>[]) : [];
+      const roleRows = Array.isArray(roleRes.data) ? roleRes.data : [];
       setRoles(
         filterTenantRoles(
           roleRows.map((row) => ({ id: Number(row.id ?? row.Id) || 0, name: String(row.name ?? row.Name ?? '') })).filter((role) => role.id > 0),

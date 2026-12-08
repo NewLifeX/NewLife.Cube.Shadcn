@@ -87,6 +87,41 @@ export function preferredValue(mapping: FieldMapping, row: Record<string, unknow
   return getFieldValue(row, mapping.field.name);
 }
 
+/**
+ * 字段级链接地址：`{Field}` 占位替换为行值。
+ *
+ * 后端虚拟列（如租户 `Members`：`url=/Admin/TenantUser/Manage?tenantId={Id}`）
+ * 就是靠这个字段把行内入口下发到前端的，列表必须按该地址渲染成链接，而不是只显示值。
+ *
+ * @param mapping 字段映射
+ * @param row 行数据
+ * @returns 可跳转地址；字段未声明 url 时返回 undefined
+ */
+export function fieldHref(mapping: FieldMapping, row: Record<string, unknown>): string | undefined {
+  const url = mapping.field.url;
+  if (!url) return undefined;
+  return expandTemplate(url, row);
+}
+
+/**
+ * 字段级链接文字：优先 `text` 模板，其次字段显示名，最后显示主键值。
+ *
+ * 虚拟列本身没有行值时（如租户 `Members`），回退到显示名，保证「成员」仍是可点击文字。
+ *
+ * @param mapping 字段映射
+ * @param row 行数据
+ */
+export function fieldLinkText(mapping: FieldMapping, row: Record<string, unknown>): string {
+  const text = mapping.field.text;
+  if (text) {
+    const expanded = expandTemplate(text, row).trim();
+    if (expanded) return expanded;
+  }
+  const value = preferredValue(mapping, row);
+  if (value !== null && value !== undefined && value !== '') return String(value);
+  return mapping.field.displayName ?? mapping.field.header ?? mapping.field.name;
+}
+
 /** 布尔值归一化（后端可能回传 0/1/"1"/"true"） */
 export function toBool(value: unknown): boolean {
   return value === true || value === 1 || value === '1' || value === 'true' || value === 'True';
@@ -225,6 +260,21 @@ export default function CellValue({
   const className = cellClassName(control.className);
   // 行内开关只认字段名 Enable，其它布尔列保持只读图标，避免误改状态位
   const enableField = !!extras && isBooleanField(mapping.field) && mapping.field.name.toLowerCase() === 'enable';
+  // 字段级链接（虚拟列如租户「成员」）：值可能为空，仍按 url 渲染可点击入口
+  const href = fieldHref(mapping, row);
+  if (href) {
+    return (
+      <a
+        href={href}
+        target={mapping.field.target || '_self'}
+        rel="noopener noreferrer"
+        className={cn('text-primary hover:underline', className)}
+        data-testid="field-link"
+      >
+        {fieldLinkText(mapping, row)}
+      </a>
+    );
+  }
 
   switch (control.type) {
     case 'key':

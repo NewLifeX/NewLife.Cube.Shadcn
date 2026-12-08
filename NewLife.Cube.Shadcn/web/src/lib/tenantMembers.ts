@@ -7,7 +7,7 @@
  * 本文件只放纯函数与接口调用，便于单测。
  */
 import { getFieldValue } from '@newlifex/cube';
-import api from '@/api';
+import { silentApi } from '@/api';
 
 /** 成员行 */
 export interface TenantMember {
@@ -148,34 +148,32 @@ export function toTenantInfo(body: unknown): TenantInfo {
   };
 }
 
+/** 成员页/成员操作使用的实体路径。后端实体路由固定为 `/api/{area}/{controller}`，区域段不能丢 */
+export const TENANT_USER_ENDPOINT = '/Admin/TenantUser';
+
 /** 拉取所有成员（接口分页，逐页拉完，避免只拿第一页当全部） */
 export async function fetchMembers(tenantId: number, pageSize = 200): Promise<TenantMember[]> {
-  const rows: unknown[] = [];
+  const rows: TenantMember[] = [];
   let pageIndex = 1;
   let total = 0;
   while (pageIndex <= 50) {
-    const res = await api.client.request<unknown>({
-      url: '/TenantUser',
-      method: 'get',
-      params: { tenantId, pageIndex, pageSize },
-    });
+    // 必须走 PageApi：它按区域拼出 `/api/Admin/TenantUser` 并沿用 VITE_API_URL 的 host 与子路径；
+    // 直接 api.client.request('/TenantUser') 会落到 `/api/TenantUser`（缺 /Admin 段，实测 404）
+    const res = await silentApi.page.getList<Record<string, unknown>>(TENANT_USER_ENDPOINT, { tenantId, pageIndex, pageSize });
     const page = normalizeMembers(res.data);
-    const body = (res.data ?? {}) as Record<string, unknown>;
-    const envelope = (body.data ?? body) as Record<string, unknown>;
-    const pageBody = (envelope.page ?? (envelope as Record<string, unknown>).Page) as Record<string, unknown> | undefined;
-    total = Number(pageBody?.totalCount ?? total) || total;
+    total = Number(res.page?.totalCount ?? total) || total;
     rows.push(...page);
     if (page.length < pageSize) break;
     if (total > 0 && rows.length >= total) break;
     pageIndex += 1;
   }
-  return rows as TenantMember[];
+  return rows;
 }
 
 /** 新增成员（按用户编号加入租户，可同时分配角色） */
 export async function addMember(tenantId: number, userId: number, roleIds: number[] = []): Promise<void> {
-  await api.client.request({
-    url: '/TenantUser/AddMember',
+  await silentApi.client.request({
+    url: `${TENANT_USER_ENDPOINT}/AddMember`,
     method: 'post',
     params: { tenantId, userId, roleIds: roleIds.join(',') },
   });
@@ -183,10 +181,10 @@ export async function addMember(tenantId: number, userId: number, roleIds: numbe
 
 /** 启用/停用成员 */
 export async function toggleMember(id: number, enable: boolean): Promise<void> {
-  await api.client.request({ url: '/TenantUser/ToggleMember', method: 'post', params: { id, enable } });
+  await silentApi.client.request({ url: `${TENANT_USER_ENDPOINT}/ToggleMember`, method: 'post', params: { id, enable } });
 }
 
 /** 移除成员 */
 export async function removeMember(id: number): Promise<void> {
-  await api.client.request({ url: '/TenantUser/RemoveMember', method: 'post', params: { id } });
+  await silentApi.client.request({ url: `${TENANT_USER_ENDPOINT}/RemoveMember`, method: 'post', params: { id } });
 }

@@ -1,7 +1,7 @@
 // 租户成员管理与新增表单查询参数预填（SPA-63r）
 import { describe, expect, it } from 'vitest';
 import type { FieldMapping } from '@newlifex/cube';
-import { filterTenantRoles, memberGuard, normalizeMembers, toMemberFlag, toTenantInfo, toTenantMember } from '@/lib/tenantMembers';
+import { filterTenantRoles, memberGuard, normalizeMembers, TENANT_USER_ENDPOINT, toMemberFlag, toTenantInfo, toTenantMember } from '@/lib/tenantMembers';
 import { applyQueryDefaults } from '@/lib/queryDefaults';
 
 function mapping(field: Record<string, unknown>): FieldMapping {
@@ -39,6 +39,11 @@ describe('成员操作保护', () => {
     expect(memberGuard(1, 1, 9)).toBe('admin');
     expect(memberGuard(9, 1, 9)).toBe('self');
     expect(memberGuard(5, 1, 9)).toBeNull();
+  });
+
+  it('成员请求打到带区域段的 /Admin/TenantUser（实测 /api/TenantUser 404）', () => {
+    expect(TENANT_USER_ENDPOINT).toBe('/Admin/TenantUser');
+    expect(TENANT_USER_ENDPOINT.startsWith('/Admin/')).toBe(true);
   });
 });
 
