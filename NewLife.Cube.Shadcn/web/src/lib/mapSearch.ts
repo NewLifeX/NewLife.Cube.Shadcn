@@ -24,8 +24,16 @@ import type { MapProvider } from '@/lib/fieldControls';
 /** 远程搜索建议条数 */
 export const MAP_SEARCH_PAGE_SIZE = 20;
 
-/** 已知归属 `Cube` 区域的实体（其余实体按 `Admin` 处理）；键为小写，值为规范实体名 */
+/** 已知归属 `Cube` 区域的实体（后端未下发 area 时的兜底表）；键为小写，值为规范实体名 */
 const CUBE_AREA_ENTITIES: Record<string, string> = { area: 'Area', cronjob: 'CronJob', applog: 'AppLog', chat: 'Chat' };
+
+/** 已知区域名（大小写规范化） */
+function normalizeArea(value?: string): string | undefined {
+  const text = (value ?? '').trim().toLowerCase();
+  if (text === 'admin') return 'Admin';
+  if (text === 'cube') return 'Cube';
+  return undefined;
+}
 
 /** 下拉选项 */
 export interface MapOption {
@@ -43,20 +51,27 @@ export function isUserProvider(provider?: MapProvider): boolean {
 /**
  * 关联表列表接口路径（区域感知）。
  *
- * 用户实体走 `/Cube/UserSearch` 服务接口；其余拼 `/api/{area}/{entity}`，
- * `Area` 等 Cube 区域实体落到 `/api/Cube/...`，其余落到 `/api/Admin/...`。
+ * 用户实体走 `/Cube/UserSearch` 服务接口；其余拼 `/api/{area}/{entity}`：
+ * 1. 优先用后端下发的 `mapProvider.area`（新版后端按控制器命名空间反查 `AreaBase` 得出）；
+ * 2. 缺失时回退静态表：`Area/CronJob/AppLog/Chat` 属 `Cube`，其余按 `Admin`；
+ * 3. 实体名本身写了 `Admin/x`、`Cube/x` 时尊重声明。
+ *
  * 不带 `/Index`：带 `/Index` 时后端报「要查看的数据[Index]不存在」（实测 code=500）。
  *
  * @param provider 关联表信息
  * @returns 接口相对地址
- * @example mapApiPath({ entity: 'Tenant', key: 'Id', display: 'Name' }) // '/Admin/Tenant'
- * @example mapApiPath({ entity: 'Area', key: 'Id', display: 'Name' }) // '/Cube/Area'
+ * @example mapApiPath({ entity: 'Tenant', key: 'Id', display: 'Name', area: 'Admin' }) // '/Admin/Tenant'
+ * @example mapApiPath({ entity: 'Area', key: 'Id', display: 'Name', area: 'Cube' }) // '/Cube/Area'
+ * @example mapApiPath({ entity: 'Area', key: 'Id', display: 'Name' }) // '/Cube/Area'（回退静态表）
  */
 export function mapApiPath(provider: MapProvider): string {
   if (isUserProvider(provider)) return '/Cube/UserSearch';
   const raw = provider.entity.replace(/^\/+/, '').replace(/^api\//i, '');
   // 显式声明了区域时尊重声明（如 'Admin/Tenant'、'Cube/Area'）
   if (/^(Admin|Cube)\//i.test(raw)) return `/${raw}`;
+  // 后端新下发的 area 优先
+  const declared = normalizeArea(provider.area);
+  if (declared) return `/${declared}/${raw}`;
   const cubeEntity = CUBE_AREA_ENTITIES[raw.toLowerCase()];
   if (cubeEntity) return `/Cube/${cubeEntity}`;
   return `/Admin/${raw}`;

@@ -98,6 +98,27 @@ describe('关联搜索选项归一', () => {
     expect(mapApiPath(provider)).not.toContain('/Index');
   });
 
+  it('优先使用后端下发的 area，缺失时回退静态表', () => {
+    // 新版后端：mapProvider 带 area
+    expect(mapApiPath({ entity: 'Tenant', key: 'Id', display: 'Name', area: 'Admin' })).toBe('/Admin/Tenant');
+    expect(mapApiPath({ entity: 'Area', key: 'Id', display: 'Name', area: 'Cube' })).toBe('/Cube/Area');
+    expect(mapApiPath({ entity: 'Area', key: 'Id', display: 'Name', area: 'cube' })).toBe('/Cube/Area');
+    // area 优先于静态表：即使实体名不在表里，也按后端声明走
+    expect(mapApiPath({ entity: 'TenantUser', key: 'Id', display: 'Name', area: 'Admin' })).toBe('/Admin/TenantUser');
+
+    // 旧版后端：无 area 时回退静态表
+    expect(mapApiPath(provider)).toBe('/Admin/Tenant');
+    expect(mapApiPath({ entity: 'Area', key: 'Id', display: 'Name' })).toBe('/Cube/Area');
+    expect(mapApiPath({ entity: 'CronJob', key: 'Id', display: 'Name' })).toBe('/Cube/CronJob');
+    expect(mapApiPath({ entity: 'Department', key: 'Id', display: 'Name' })).toBe('/Admin/Department');
+  });
+
+  it('mapProvider 解析 area（兼容 PascalCase），缺失时为 undefined', () => {
+    expect(mapProviderOf({ name: 'TenantId', mapProvider: { entity: 'Area', key: 'Id', display: 'Name', area: 'Cube' } } as never)?.area).toBe('Cube');
+    expect(mapProviderOf({ name: 'TenantId', mapProvider: { Entity: 'Area', Key: 'Id', Display: 'Name', Area: 'Cube' } } as never)?.area).toBe('Cube');
+    expect(mapProviderOf({ name: 'TenantId', mapProvider: { entity: 'Tenant', key: 'Id', display: 'Name' } } as never)?.area).toBeUndefined();
+  });
+
   it('关键字统一用 key，不再带 q（q 会在部分实体上静默 0 行）', () => {
     const params = mapSearchParams('默认');
     expect(params).toEqual({ key: '默认', pageSize: 20 });

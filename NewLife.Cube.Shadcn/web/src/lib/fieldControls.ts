@@ -72,6 +72,8 @@ export interface MapProvider {
   display: string;
   /** 关联表名，用于兜底接口地址 */
   table?: string;
+  /** 实体所属区域（后端按控制器命名空间反查 AreaBase 得出），如 Admin / Cube */
+  area?: string;
 }
 
 /** 读取字段元数据里的关联表信息；缺失 entity 时返回 undefined */
@@ -86,6 +88,8 @@ export function mapProviderOf(field: DataField): MapProvider | undefined {
     key: String(record.key ?? record.Key ?? 'Id').trim() || 'Id',
     display: String(record.display ?? record.Display ?? 'Name').trim() || 'Name',
     table: String(record.table ?? record.Table ?? '').trim() || undefined,
+    // 新版后端下发 area（Admin / Cube）；旧版缺失时由 mapApiPath 回退静态表
+    area: String(record.area ?? record.Area ?? '').trim() || undefined,
   };
 }
 
