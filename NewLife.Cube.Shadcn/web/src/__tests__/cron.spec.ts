@@ -17,14 +17,46 @@ describe('Cron 归一（SPA-34r）', () => {
     expect(normalizeCron(' 0  30 2  * * * ')).toBe('0 30 2 * * *');
   });
 
-  it('枚举、步进与 7 归一到数字（含倒序区间 5-7→5-0）', () => {
+  it('枚举、步进与独立项 7 归一到数字（区间右端点保留 7，不产出倒序区间）', () => {
     expect(normalizeCron('0 0 9 ? * MON,WED')).toBe('0 0 9 ? * 1,3');
     expect(normalizeCron('0 0 9 ? * SUN/2')).toBe('0 0 9 ? * 0/2');
     expect(normalizeCron('0 0 9 ? * 7')).toBe('0 0 9 ? * 0');
-    expect(normalizeCron('0 0 9 ? * 5-7')).toBe('0 0 9 ? * 5-0');
-    expect(normalizeCron('0 0 9 ? * 1-7')).toBe('0 0 9 ? * 1-0');
+    expect(normalizeCron('0 0 9 ? * 5-7')).toBe('0 0 9 ? * 5-7');
+    expect(normalizeCron('0 0 9 ? * 1-7')).toBe('0 0 9 ? * 1-7');
     expect(normalizeCron('0 0 9 ? * 1,7')).toBe('0 0 9 ? * 1,0');
     expect(normalizeCron('0 0 9 ? * MON#2')).toBe('0 0 9 ? * 1#2');
+  });
+
+  it('缩写归一产生的跨周界区间写回 7，不产生倒序', () => {
+    expect(normalizeCron('0 0 9 ? * SAT-SUN')).toBe('0 0 9 ? * 6-7');
+    expect(normalizeCron('0 0 9 ? * MON-SUN')).toBe('0 0 9 ? * 1-7');
+    // 原本就合法的小区间不受影响
+    expect(normalizeCron('0 0 9 ? * MON-FRI')).toBe('0 0 9 ? * 1-5');
+  });
+
+  it('归一结果不含倒序区间（a-b 必须 a<=b）', () => {
+    const inputs = [
+      '0 0 9 ? * 5-7',
+      '0 0 9 ? * 1-7',
+      '0 0 9 ? * 7',
+      '0 0 9 ? * MON-FRI',
+      '0 0 9 ? * 1,7',
+      '0 0 9 ? * 0-6',
+      '0 0 9 ? * SAT-SUN',
+    ];
+    for (const input of inputs) {
+      const expr = normalizeCron(input);
+      const week = expr.split(' ')[5] ?? '';
+      // 逗号分隔的每一项：不含区间就跳过；含区间要求 a<=b
+      for (const item of week.split(',')) {
+        const range = /^(\d+)-(\d+)$/.exec(item);
+        if (range) {
+          expect(Number(range[1]), `${input} -> ${expr} 出现倒序区间 ${item}`).toBeLessThanOrEqual(Number(range[2]));
+        }
+      }
+      // 星期段不应残留英文缩写
+      expect(week, `${input} -> ${expr}`).not.toMatch(/[A-Za-z]{3}/);
+    }
   });
 
   it('只归一星期段，日/月段里的字母保持原样', () => {
@@ -59,8 +91,7 @@ describe('Cron 人话预览', () => {
     expect(describeCronSegment('week', 'SUN/2')).toBe('周日（0/2）');
     expect(describeCronSegment('week', '7')).toBe('周日');
     expect(describeCronSegment('week', '5-7')).toBe('星期 周五 到 周日');
-    expect(describeCronSegment('week', 'MON#2')).toBe('周一（1#2）');
-  });
+    expect(describeCronSegment('week', 'MON#2')).toBe('周一（1#2）');  });
 
   it('完整表达式给出预览，段数不足返回空串', () => {
     const summary = describeCron('0 0 9 * * MON');

@@ -34,7 +34,7 @@ export const CRON_PRESETS: { key: string; value: string }[] = [
   { key: 'cron.presetMonthly1', value: '0 0 0 1 * *' },
 ];
 
-/** 英文星期缩写 → 数字（SUN 兼容 0/7 两种约定，统一为 0） */
+/** 星期缩写 → 数字（SUN 兼容 0/7 两种约定，统一为 0） */
 const WEEK_MAP: Record<string, string> = {
   SUN: '0',
   MON: '1',
@@ -44,6 +44,42 @@ const WEEK_MAP: Record<string, string> = {
   FRI: '5',
   SAT: '6',
 };
+
+/** 星期数值（允许 0 或 7 表示周日），其它值返回 undefined */
+function weekNumberOf(token: string): number | undefined {
+  const text = token.trim();
+  if (!/^\d+$/.test(text)) return undefined;
+  const value = Number(text);
+  return value >= 0 && value <= 7 ? value : undefined;
+}
+
+/** 数字 → 星期值串（保留 7，后端两个值都认；只有独立枚举项才归一为 0） */
+function weekToken(value: number): string {
+  return String(value);
+}
+
+/**
+ * 规范化星期区间右端点，保持语义不变且不产生倒序区间。
+ *
+ * `SUN` 归一后是 `0`，于是 `SAT-SUN` 成了 `6-0`——这在 0~6 编号里是倒序，后端解析器判非法。
+ * 语义上「周六到周日」只是跨过一个周界，所以统一把右端点写回原本的 `7`（=周日，合法）：
+ * `6-0` → `6-7`、`1-0` → `1-7`。左端点本来就该 <= 右端点，左端为 7 时视作 0。
+ *
+ * @param item 单个星期项（可能形如 `a-b`）
+ * @returns 修正后的项；非区间或本来就合法时原样返回
+ * @example fixWeekRange('6-0') // '6-7'
+ */
+export function fixWeekRange(item: string): string {
+  const range = /^(\d+)-(\d+)$/.exec(item);
+  if (!range) return item;
+  const from = weekNumberOf(range[1]!);
+  const to = weekNumberOf(range[2]!);
+  if (from === undefined || to === undefined) return item;
+  const left = weekToken(from);
+  // 区间右侧为周日且小于左端点：跨周界，写回 7 保持「到周日为止」
+  if (to === 0 && Number(left) > 0) return `${left}-7`;
+  return `${left}-${weekToken(to)}`;
+}
 
 /** 数字 → 星期词条 */
 const WEEK_LABEL_KEYS: Record<string, string> = {
@@ -84,19 +120,29 @@ export function isCompleteCron(expression?: string | null): boolean {
  * 按关键字（3 位字母）整体替换，而不是要求整段都是字母：`MON-FRI` → `1-5`、
  * `MON,WED` → `1,3`、`SUN/2` → `0/2` 都要能归一（与后端 `\b[A-Za-z]{3}\b` 同口径）。
  *
- * 再把星期里的 `7`（部分解析器把周日记作 7）统一为 `0`：
- * `7` → `0`、`5-7` → `5-0`、`1-7` → `1-0`（整周）、`1,7` → `1,0`。
- * 倒序区间（如 `5-7`）在 0~6 编号里仍是合法的环绕区间，不必展开。
+ * 关于 `7`：`7` 本身是合法的星期值（等于周日），后端解析器认。
+ * - 区间右端点保留 `7`：`5-7`、`1-7` 原样返回——若改成 `5-0`、`1-0` 就是**倒序区间**，
+ *   `NewLife.Core` 的 Cron 解析器会判为非法，等于把能跑的表达式改坏；
+ * - 缩写归一可能产出倒序（`SAT-SUN` → `6-0`），由 `fixWeekRange` 写回 `6-7` 保持语义；
+ * - 独立枚举项把 `7` 换成 `0`：`7` → `0`、`1,7` → `1,0`（语义等价，形态更统一）。
  *
  * @param segment 星期段文本
  * @returns 归一后的星期段
  * @example normalizeWeekTokens('MON-FRI') // '1-5'
- * @example normalizeWeekTokens('5-7') // '5-0'
+ * @example normalizeWeekTokens('5-7') // '5-7'（保留，避免倒序区间）
+ * @example normalizeWeekTokens('1,7') // '1,0'
  */
 export function normalizeWeekTokens(segment: string): string {
   const replaced = String(segment ?? '').replace(/\b[A-Za-z]{3}\b/g, (word) => WEEK_MAP[word.toUpperCase()] ?? word);
-  // 只改写纯数字 7 或含 7 的区间/枚举/步进；`?`、`*` 等原样保留
-  return replaced.replace(/(^|[-,#/])(7)(?=$|[-,#/])/g, (_all, prefix: string) => `${prefix}0`);
+  // 逐项归一：区间（a-b）修掉跨周界产生的倒序；只有「独立枚举项」位置的 7 才换成 0
+  return replaced
+    .split(',')
+    .map((item) => {
+      // 区间、步进、选择符都带 `-`/`/`/`#`，右端点 7 保留不动
+      if (item.includes('-') || item.includes('/') || item.includes('#')) return fixWeekRange(item);
+      return item === '7' ? '0' : item;
+    })
+    .join(',');
 }
 
 /**
@@ -144,7 +190,8 @@ function weekName(value: string, t?: (text: string) => string): string {
     // 带缩写（MON）或后续校验符（MON/2、MON#2）时先归一为数字再取名，避免预览里露出英文缩写；
     // 后缀（`/n`、`#n`）属于星期选择规则，展示时只取星期本身
     const base = String(value ?? '').split(/[/#]/)[0] ?? '';
-    const normalized = WEEK_LABEL_KEYS[normalizeWeekTokens(base)];
+    // 7 与 0 同义（都是周日），但区间本身不做改序，仅用于取显示名
+    const normalized = WEEK_LABEL_KEYS[normalizeWeekTokens(base) === '7' ? '0' : normalizeWeekTokens(base)];
     const label = normalized ? (t ? t(normalized) : fallback(normalized)) : base;
     return label || value;
   }
