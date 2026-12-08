@@ -38,7 +38,8 @@ import { applyColumnPrefs, clearColumnPrefs, fieldNameOf, loadColumnPrefs, saveC
 import { buildTreeRows, collectExpandableKeys, detectTreeField, flattenTreeRows } from '@/lib/treeData';
 import { resolveTreeLabelField } from '@/lib/treeSelect';
 import type { TreeSelectContext } from '@/components/items/TreeSelect';
-import { buildSubmitData, formatStatValue, isBooleanField } from '@/lib/fieldControls';
+import { buildSubmitData, columnWidthHint, formatStatValue, isBooleanField, resolveColumnWidthRange } from '@/lib/fieldControls';
+import { ensureChinaMap, hasMapChart, normalizeMapOption } from '@/lib/chinaMap';
 import { subscribeAiFill } from '@/lib/aiFill';
 import { clearAiListQuery, setAiListQuery } from '@/lib/aiContext';
 import {
@@ -161,6 +162,9 @@ export default function DynamicPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<'table' | 'chart'>('table');
   const [chartOptions, setChartOptions] = useState<Record<string, unknown>[]>([]);
+  /** 是否有图表数据：挂载时探测 `/charts`，无数据不显示图表按钮，避免每个列表多一个空入口 */
+  const [hasCharts, setHasCharts] = useState(false);
+  const probeSeqRef = useRef(0);
   const chartRefs = useRef<(HTMLDivElement | null)[]>([]);
   const chartInstances = useRef<echarts.ECharts[]>([]);
   const [sort, setSort] = useState<{ field: string; desc: boolean } | null>(null);
@@ -276,6 +280,7 @@ export default function DynamicPage() {
     setSelected(new Set());
     setViewMode('table');
     setChartOptions([]);
+    setHasCharts(false);
     setSort(null);
     setMetaState('loading');
     setMetaError('');
@@ -299,6 +304,8 @@ export default function DynamicPage() {
         }
         setMetaState('ready');
         if (state.listFields.length) await loadData({});
+        // 图表入口按数据出现：只有 `/charts` 有数据时才显示「图表」按钮
+        void probeCharts();
       } catch (err) {
         if (cancelled) return;
         const apiError = err as ApiError;
@@ -419,6 +426,19 @@ export default function DynamicPage() {
     setViewMode(toggleListView(mode));
   };
 
+  /** 探测图表数据：挂载时调用一次，无数据则隐藏图表入口 */
+  const probeCharts = useCallback(async () => {
+    const seq = ++probeSeqRef.current;
+    try {
+      const data = await usePage.getState().loadChart();
+      if (seq !== probeSeqRef.current) return;
+      setHasCharts(normalizeChartList(data).length > 0);
+    } catch {
+      if (seq === probeSeqRef.current) setHasCharts(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usePage]);
+
   useEffect(() => {
     if (viewMode !== 'chart') return;
     let cancelled = false;
@@ -443,9 +463,11 @@ export default function DynamicPage() {
     chartOptions.forEach((option, index) => {
       const el = chartRefs.current[index];
       if (!el) return;
+      // 含地图系列时先注册离线中国地图，再渲染（GeoJSON 随包内置，不走网络）
+      if (hasMapChart(option)) ensureChinaMap();
       chartInstances.current[index]?.dispose();
       const instance = echarts.init(el);
-      instance.setOption(option);
+      instance.setOption(normalizeMapOption(option));
       chartInstances.current[index] = instance;
     });
     const onResize = () => chartInstances.current.forEach((instance) => instance?.resize());
@@ -886,7 +908,14 @@ export default function DynamicPage() {
 
   const renderCell = (row: Record<string, unknown>, mapping: FieldMapping) => {
     const renderer = getCellRenderer(asRecord(mapping.field).view as string | undefined);
-    if (renderer) return renderer({ mapping, row, value: preferredValue(mapping, row) });
+    if (renderer) {
+      return renderer({
+        mapping,
+        row,
+        value: preferredValue(mapping, row),
+        extras: { type: routePath, fields: listFields, rows: page.tableData, pkField },
+      });
+    }
     return <CellValue mapping={mapping} row={row} extras={{ ...enableExtras, recordKey: getFieldValue(row, pkField) }} />;
   };
 
@@ -915,9 +944,11 @@ export default function DynamicPage() {
           )}
           <div className="flex flex-wrap items-center gap-2">
             <ColumnSetting fields={allListFields} order={columnOrder} hidden={columnHidden} fixed={columnFixed} onSave={saveColumns} onReset={resetColumns} />
-            <Button variant="outline" size="sm" onClick={() => void switchView(viewMode)}>
-              {viewMode === 'table' ? t('图表') : t('表格')}
-            </Button>
+            {hasCharts ? (
+              <Button variant="outline" size="sm" onClick={() => void switchView(viewMode)} data-testid="chart-toggle">
+                {viewMode === 'table' ? t('图表') : t('表格')}
+              </Button>
+            ) : null}
             <Button variant="ghost" size="icon" onClick={() => loadData()} title={t('刷新')}>
               <RefreshCw className="h-4 w-4" />
             </Button>
@@ -1255,14 +1286,18 @@ export default function DynamicPage() {
                     {listFields.map((field) => {
                       const name = fieldNameOf(field);
                       const fixed = field.field.fixed;
+                      // 声明了列宽区间的列切到 auto 列宽（内容撑开、上限省略），未声明的列保持原定宽
+                      const hint = columnWidthHint(resolveColumnWidthRange(field.field));
                       return (
                         <TableHead
                           key={name}
                           style={{
-                            width: resolveColumnWidth(field.field),
-                            minWidth: resolveColumnWidth(field.field),
+                            width: Object.keys(hint).length ? 'auto' : resolveColumnWidth(field.field),
+                            minWidth: hint.minWidth ?? resolveColumnWidth(field.field),
+                            maxWidth: hint.maxWidth,
                             textAlign: resolveColumnAlign(field.field),
                           }}
+                          title={field.field.headerTitle}
                           className={fixed === 'left' ? 'sticky left-10 z-10 bg-card' : fixed === 'right' ? 'sticky right-32 z-10 bg-card' : undefined}
                         >
                           <button

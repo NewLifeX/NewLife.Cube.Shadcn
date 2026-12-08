@@ -15,6 +15,7 @@ import {
   type FieldValidationError,
   type TimeSpanUnit,
 } from '@newlifex/cube';
+import { normalizeCron } from '@/lib/cron';
 
 /** 搜索控件类型 */
 export type SearchControlType =
@@ -32,7 +33,9 @@ export type SearchControlType =
   | 'lov'
   | 'lovMulti'
   | 'timeSpanRange'
-  | 'user';
+  | 'user'
+  | 'map'
+  | 'hidden';
 
 /** 搜索控件描述 */
 export interface SearchControl {
@@ -41,6 +44,8 @@ export interface SearchControl {
   name: string;
   /** 区间结束参数名 */
   end?: string;
+  /** 是否为区间控件（单字段区间如数值区间为 true） */
+  range?: boolean;
   /** 单选/多选选项 */
   options: { value: string; label: string }[];
   /** 时长存储单位 */
@@ -49,6 +54,39 @@ export interface SearchControl {
   areaLevel?: number;
   /** 小数位（数值区间用） */
   scale?: number;
+  /** 关联表信息（`map` 类型远程模糊搜索用） */
+  provider?: MapProvider;
+}
+
+/**
+ * 关联表信息（后端 `/meta.search` 的 `mapProvider`）
+ *
+ * 关联表大（用户、海量租户）时后端不下发 `dataSource`，前端按关键字远程检索，提交关联键。
+ */
+export interface MapProvider {
+  /** 实体名，如 User / Tenant / Department */
+  entity: string;
+  /** 关联键字段名，如 Id */
+  key: string;
+  /** 关联表主显示字段名，如 Name */
+  display: string;
+  /** 关联表名，用于兜底接口地址 */
+  table?: string;
+}
+
+/** 读取字段元数据里的关联表信息；缺失 entity 时返回 undefined */
+export function mapProviderOf(field: DataField): MapProvider | undefined {
+  const raw = metaOf(field, 'mapProvider');
+  if (!raw || typeof raw !== 'object') return undefined;
+  const record = raw as Record<string, unknown>;
+  const entity = String(record.entity ?? record.Entity ?? '').trim();
+  if (!entity) return undefined;
+  return {
+    entity,
+    key: String(record.key ?? record.Key ?? 'Id').trim() || 'Id',
+    display: String(record.display ?? record.Display ?? 'Name').trim() || 'Name',
+    table: String(record.table ?? record.Table ?? '').trim() || undefined,
+  };
 }
 
 /** 列表单元格类型 */
@@ -117,6 +155,22 @@ export function itemTypeOf(field: DataField): string {
   return String(field.itemType ?? '').trim().toLowerCase();
 }
 
+/**
+ * 提交前归一 Cron 表达式（星期英文缩写 → 数字）
+ *
+ * 与 `resolveWidget` 同口径：`itemType=cron` 的字段无论表单如何输入，提交前都归一一次。
+ *
+ * @param field 字段元数据
+ * @param value 表单值
+ * @returns 归一后的表达式；非 Cron 字段原样返回
+ */
+export function normalizeCronValue(field: DataField, value: unknown): unknown {
+  if (itemTypeOf(field) !== 'cron') return value;
+  if (value === null || value === undefined) return value;
+  const text = String(value).trim();
+  return text ? normalizeCron(text) : value;
+}
+
 /** 字段 CLR 类型（小写） */
 export function typeNameOf(field: DataField): string {
   return String(field.typeName ?? '').trim().toLowerCase();
@@ -145,7 +199,9 @@ export function optionListOf(field: DataField): { value: string; label: string }
  * 解析搜索控件
  *
  * 优先级：`kind=keyword` 统一关键字 → `kind=range` 区间 → dataSource/枚举 → LOV → Map → CLR 类型。
- * 带 `dataSource` 的整型字段必须渲染下拉，不能落成数值区间。
+ * 带 `dataSource` 的整型字段必须渲染下拉，不能落成数值区间；
+ * 带 `mapProvider` 的外键在无 dataSource 时渲染远程模糊搜索（`map`），提交关联键；
+ * 无数据源、无映射的纯数值列返回 `hidden`，调用方不渲染该条件。
  *
  * @param mapping 字段映射
  * @returns 搜索控件描述
@@ -163,6 +219,10 @@ export function resolveSearchControl(mapping: FieldMapping): SearchControl {
   if (kind === 'keyword') return { type: 'keyword', name, options: [] };
 
   const numeric = isNumericField(field);
+  // 关联表映射优先于数值区间：外键绝不能退化成「最小值/最大值」数字区间
+  const provider = mapProviderOf(field);
+  if (provider) return { type: 'map', name, options: [], provider, ...(end ? { end, range: true } : {}) };
+
   if (kind === 'range') {
     if (end) {
       const type = typeNameOf(field);
@@ -172,9 +232,9 @@ export function resolveSearchControl(mapping: FieldMapping): SearchControl {
       if (type === 'timespan' || itemTypeOf(field).startsWith('timespan')) {
         return { type: 'timeSpanRange', name, end, options, unit: timeSpanUnitOfDescription(field.description) };
       }
-      return numeric ? { type: 'numberRange', name, end, options, scale } : { type: 'text', name, end, options };
+      return numeric ? { type: 'numberRange', name, end, options, scale, range: true } : { type: 'text', name, end, options };
     }
-    return numeric ? { type: 'numberRange', name, options, scale } : { type: 'text', name, options };
+    return numeric ? { type: 'numberRange', name, options, scale, range: true } : { type: 'text', name, options };
   }
 
   // 大基数关联（用户等）：远程模糊选择，提交关联编号
@@ -204,11 +264,15 @@ export function resolveSearchControl(mapping: FieldMapping): SearchControl {
   if (widget === 'datetime') return { type: 'datetimeRange', name, options };
   if (widget === 'time') return { type: 'timeRange', name, options };
   if (widget === 'number' || widget === 'mapInput') {
-    return numeric ? { type: 'numberRange', name, options, scale } : { type: 'text', name, options };
+    // 已声明 kind/end 的数值区间在上方处理；这里只剩无区间的单值：同样按约定不渲染
+    if (numeric) return { type: 'hidden', name, options };
+    return { type: 'text', name, options };
   }
   if (widget === 'timeSpan') {
     return { type: 'timeSpanRange', name, options, unit: timeSpanUnitOfDescription(field.description) };
   }
+  // 无数据源、无映射的纯数值列：区间查询对运维无意义，按约定不渲染该搜索项
+  if (numeric) return { type: 'hidden', name, options };
   return { type: 'text', name, options };
 }
 
@@ -237,6 +301,8 @@ export function splitSearchControls(fields: FieldMapping[]): { keyword?: SearchC
       keyword ??= { field, control };
       continue;
     }
+    // 纯数值列约定不提供搜索项，直接不渲染
+    if (control.type === 'hidden') continue;
     controls.push({ field, control });
   }
   return { keyword, controls };
@@ -306,6 +372,54 @@ export function resolveListControl(mapping: FieldMapping): ListControl {
 }
 
 // ── 格式化 ───────────────────────────────────────────────────────────
+
+/**
+ * 列宽区间：`minWidth` / `columnMaxWidth`
+ *
+ * 后端 `ListField.MinWidth` / `ColumnMaxWidth` 只对声明了区间的列生效；
+ * 两值相等等价于固定宽度，未声明的列保持原宽度。
+ */
+export interface ColumnWidthRange {
+  min: number;
+  max: number;
+}
+
+/** 读取正数元数据（兼容 PascalCase） */
+function positiveNumber(field: DataField, key: string): number | undefined {
+  const value = Number(metaOf(field, key));
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/**
+ * 解析列宽区间
+ *
+ * @param field 列表字段元数据
+ * @returns 有效区间；未声明 `minWidth` 时返回 undefined（保持原列宽）
+ * @example resolveColumnWidthRange({ name: 'Remark', minWidth: 320, columnMaxWidth: 640 }) // { min: 320, max: 640 }
+ */
+export function resolveColumnWidthRange(field: DataField): ColumnWidthRange | undefined {
+  const min = positiveNumber(field, 'minWidth');
+  if (min === undefined) return undefined;
+  const declaredMax = positiveNumber(field, 'columnMaxWidth');
+  // 上限小于最小值是无效声明，按最小值固定
+  const max = declaredMax !== undefined && declaredMax >= min ? declaredMax : min;
+  return { min, max };
+}
+
+/**
+ * 列宽提示：超过交互阈值（80~640）后只用上限约束、下限交给浏览器按内容收缩，
+ * 避免表格被多个最小宽撑到必须横向滚动；区间相等即固定宽度。
+ *
+ * @param range 列宽区间
+ * @returns 可直接用于样式的最小/最大宽度
+ */
+export function columnWidthHint(range?: ColumnWidthRange): { minWidth?: number; maxWidth?: number } {
+  if (!range) return {};
+  if (range.min === range.max) return { minWidth: range.min, maxWidth: range.min };
+  const minWidth = Math.min(range.min, 80);
+  const maxWidth = Math.max(range.max, 640);
+  return { minWidth, maxWidth };
+}
 
 /** 千分位数字（固定小数位，四舍五入） */
 export function formatNumber(value: unknown, scale?: number): string {
@@ -493,7 +607,7 @@ export function buildSubmitData(
     const key = resolveModelKey(field, model);
     if (!(key in model)) continue;
     const submitKey = field.mapField || field.name;
-    data[submitKey] = normalizeFormValue(field, model[key]);
+    data[submitKey] = normalizeCronValue(field, normalizeFormValue(field, model[key]));
   }
   if (isEdit) {
     const pkKey = resolveModelKey({ name: pkField }, model);

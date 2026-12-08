@@ -3,6 +3,7 @@
  *
  * 按 `/meta.search` 的字段元数据渲染全部搜索控件：
  * 布尔单选、枚举单选/多选、数据源单选/多选、日期/时间区间、数值区间、地区级联、LOV、用户模糊选择、时长区间。
+ * 关联字段（`mapProvider` 无 dataSource）渲染远程模糊搜索，外键不再退化成数字区间；无数据源的纯数值列不渲染。
  * 关键字项从普通条件中拆出，固定在「搜索」按钮左侧且不显示标签；只有关键字项时也保留搜索区。
  * 条件较多时默认折叠为两行，可展开；重置一键清空。
  */
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { splitSearchControls, type SearchControl } from '@/lib/fieldControls';
 import MultiSelect from '@/components/items/MultiSelect';
 import LovSelect from '@/components/items/LovSelect';
+import MapSearchSelect from '@/components/list/MapSearchSelect';
 import UserSearchSelect from '@/components/list/UserSearchSelect';
 import FieldInput from '@/components/FieldInput';
 import { useT } from '@/stores/app';
@@ -157,6 +159,14 @@ function ControlInput({ field, control, values, onChange, onSearch }: ControlPro
       );
     case 'user':
       return <UserSearchSelect value={value} onChange={(next) => onChange(control.name, next)} />;
+    case 'map':
+      return control.provider ? (
+        <MapSearchSelect
+          provider={control.provider}
+          value={value}
+          onChange={(next) => onChange(control.name, next)}
+        />
+      ) : null;
     case 'area':
       return (
         <FieldInput

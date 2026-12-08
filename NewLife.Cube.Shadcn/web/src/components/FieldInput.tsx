@@ -21,8 +21,10 @@ import AttachmentField from '@/components/upload/AttachmentField';
 import LovSelect from '@/components/items/LovSelect';
 import MultiSelect from '@/components/items/MultiSelect';
 import RichTextEditor from '@/components/items/RichTextEditor';
+import CronEditor from '@/components/items/CronEditor';
 import TreeSelect, { type TreeSelectContext } from '@/components/items/TreeSelect';
 import { renderMarkdown } from '@/lib/markdown';
+import { itemTypeOf } from '@/lib/fieldControls';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 import { useT } from '@/stores/app';
@@ -183,6 +185,13 @@ export default function FieldInput({ mapping, value, onChange, type, recordId, d
   );
 
   const Wrapper = compact ? compactWrap : wrap;
+
+  // Cron 表达式字段（itemType=cron）：六段编辑器替代纯文本框
+  if (itemTypeOf(field) === 'cron') {
+    return Wrapper(<>
+        <CronEditor value={String(value ?? '')} onChange={onChange} disabled={readOnly} />
+      </>);
+  }
 
   if (widget === 'area') {
     return Wrapper(<>

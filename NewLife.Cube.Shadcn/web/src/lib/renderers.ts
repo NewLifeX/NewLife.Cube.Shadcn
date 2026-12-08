@@ -10,11 +10,18 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { FieldMapping } from '@newlifex/cube';
 
-/** 单元格渲染器入参 */
+/**
+ * 单元格渲染器入参
+ *
+ * `extras` 供审计类页面定制排版：当前视图 rows / fields 让同一渲染器适配不同布局，
+ * 默认渲染器可忽略。
+ */
 export interface CellRendererProps {
   mapping: FieldMapping;
   row: Record<string, unknown>;
   value: unknown;
+  /** 当前列表视图上下文（可选） */
+  extras?: Record<string, unknown>;
 }
 
 /** 单元格渲染器 */
