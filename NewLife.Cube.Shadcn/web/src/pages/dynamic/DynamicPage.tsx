@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import {
   ApiError, EXPORT_FORMATS, asRecord, getFieldValue, hasPermissionAction, normalizeChartList, parsePermissionString,
-  resolveColumnAlign, resolveColumnWidth, toggleListView, type FieldError, type FieldMapping, type ToolbarItem,
+  resolveColumnAlign, resolveColumnWidth, toggleListView, type ApiResponse, type FieldError, type FieldMapping, type ToolbarItem,
 } from '@newlifex/cube';
 import { createPageStore } from '@newlifex/cube/zustand';
 import * as echarts from 'echarts';
@@ -30,6 +30,7 @@ import ConfirmDialog from '@/components/ui/confirm-dialog';
 import FormPanel, { type FormMode } from '@/components/form/FormPanel';
 import SearchBar from '@/components/list/SearchBar';
 import CellValue, { preferredValue, rowClassNameOf } from '@/components/items/CellValue';
+import type { CellRenderExtras } from '@/components/items/CellValue';
 import ColumnSetting from '@/components/list/ColumnSetting';
 import ConfigPage from '@/pages/dynamic/ConfigPage';
 import { EmptyState, ForbiddenPage, LoadingPage, NotFoundPage, UnsupportedPage } from '@/pages/status/StatusPages';
@@ -37,7 +38,7 @@ import { applyColumnPrefs, clearColumnPrefs, fieldNameOf, loadColumnPrefs, saveC
 import { buildTreeRows, collectExpandableKeys, detectTreeField, flattenTreeRows } from '@/lib/treeData';
 import { resolveTreeLabelField } from '@/lib/treeSelect';
 import type { TreeSelectContext } from '@/components/items/TreeSelect';
-import { buildSubmitData, formatStatValue } from '@/lib/fieldControls';
+import { buildSubmitData, formatStatValue, isBooleanField } from '@/lib/fieldControls';
 import { subscribeAiFill } from '@/lib/aiFill';
 import { clearAiListQuery, setAiListQuery } from '@/lib/aiContext';
 import {
@@ -616,21 +617,35 @@ export default function DynamicPage() {
     );
   };
 
-  /** 批量启用/停用（/enableSelect、/disableSelect） */
-  const setEnabledSelected = async (enable: boolean) => {
-    if (!selected.size) return;
+  /** 行内启用/停用成功：仅在同一视图作用域内提示并刷新 */
+  const toggleEnableRow = (next: boolean) => {
     const operation = captureOperation();
+    if (!isOperationCurrent(operation)) return;
+    toast.success(next ? t('已启用') : t('已停用'));
+    loadData();
+  };
+
+  /** 批量启用/停用（/enableSelect、/disableSelect）：确认后执行，成功后清空勾选并刷新 */
+  const setEnabledSelected = (enable: boolean) => {
+    if (!selected.size) return;
+    // 捕获确认时的勾选集合，确认后不再随勾选变化扩大范围
     const keys = [...selected];
-    try {
-      await api.client.post(`${routePath}/${enable ? 'enableSelect' : 'disableSelect'}`, { keys: keys.join(',') });
-      if (!isOperationCurrent(operation)) return;
-      toast.success(enable ? t('批量启用成功') : t('批量停用成功'));
-      setSelected(new Set());
-      loadData();
-    } catch (err) {
-      if (!isOperationCurrent(operation)) return;
-      toast.error((err as Error)?.message || t('操作失败'));
-    }
+    openConfirm(
+      {
+        title: enable ? t('批量启用') : t('批量停用'),
+        message: enable ? t('确定启用选中的 {0} 条记录吗？', keys.length) : t('确定停用选中的 {0} 条记录吗？', keys.length),
+        confirmText: enable ? t('批量启用') : t('批量停用'),
+      },
+      async (operation, isActive) => {
+        const res = await api.client.post<ApiResponse<unknown>>(`${routePath}/${enable ? 'enableSelect' : 'disableSelect'}`, { keys: keys.join(',') });
+        const body = res?.data;
+        if (body && typeof body.code === 'number' && body.code !== 0) throw new Error(body.message || t('操作失败'));
+        if (!isActive() || !isOperationCurrent(operation)) return;
+        toast.success(body?.message || (enable ? t('批量启用成功') : t('批量停用成功')));
+        setSelected(new Set());
+        loadData();
+      },
+    );
   };
 
   /** 导出：带鉴权下载 + 失败提示；沿用当前查询条件，导出结果与列表一致 */
@@ -855,14 +870,25 @@ export default function DynamicPage() {
     loadData();
   };
 
+  const batchActions = page.toolbar.filter((item) => item.requiresSelection || (item.include ?? []).some((key) => key.toLowerCase() === 'keys'));
+  // 批量启停要求存在布尔型 Enable 列，且允许编辑、页面非只读
+  const enableField = allListFields.find((field) => fieldNameOf(field).toLowerCase() === 'enable');
+  const hasEnableField = !!enableField && isBooleanField(enableField.field) && page.canEdit && page.pageSetting?.isReadOnly !== true;
+  // 行内启停：同样要求编辑权限与可写；字段自身只读时也禁用
+  const canToggleEnable = hasEnableField && enableField?.field.readOnly !== true;
+  const enableExtras: CellRenderExtras = {
+    type: routePath,
+    idField: pkField,
+    canToggle: canToggleEnable,
+    onChanged: (next) => toggleEnableRow(next),
+    onToggleError: (message) => toast.error(message || t('操作失败')),
+  };
+
   const renderCell = (row: Record<string, unknown>, mapping: FieldMapping) => {
     const renderer = getCellRenderer(asRecord(mapping.field).view as string | undefined);
     if (renderer) return renderer({ mapping, row, value: preferredValue(mapping, row) });
-    return <CellValue mapping={mapping} row={row} />;
+    return <CellValue mapping={mapping} row={row} extras={{ ...enableExtras, recordKey: getFieldValue(row, pkField) }} />;
   };
-
-  const batchActions = page.toolbar.filter((item) => item.requiresSelection || (item.include ?? []).some((key) => key.toLowerCase() === 'keys'));
-  const hasEnableField = allListFields.some((field) => fieldNameOf(field).toLowerCase() === 'enable');
 
   return (
     <div className="space-y-3" data-testid="entity-page">

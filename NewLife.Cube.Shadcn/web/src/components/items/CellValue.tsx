@@ -8,9 +8,11 @@
 import type { FieldMapping } from '@newlifex/cube';
 import { getFieldValue, resolveUrl } from '@newlifex/cube';
 import { Check, Download, FileText, X } from 'lucide-react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import EnableSwitch from '@/components/items/EnableSwitch';
 import { cn } from '@/lib/utils';
-import { resolveListControl, formatJsonText, formatListValue, jsonPreview, type ListControl } from '@/lib/fieldControls';
+import { resolveListControl, formatJsonText, formatListValue, isBooleanField, jsonPreview, type ListControl } from '@/lib/fieldControls';
 import { sanitizeHtml, isImageUrl } from '@/lib/sanitize';
 import { renderMarkdown } from '@/lib/markdown';
 
@@ -85,8 +87,13 @@ export function preferredValue(mapping: FieldMapping, row: Record<string, unknow
   return getFieldValue(row, mapping.field.name);
 }
 
+/** 布尔值归一化（后端可能回传 0/1/"1"/"true"） */
+export function toBool(value: unknown): boolean {
+  return value === true || value === 1 || value === '1' || value === 'true' || value === 'True';
+}
+
 function BooleanCell({ value }: { value: unknown }) {
-  const on = value === true || value === 1 || value === '1' || value === 'true' || value === 'True';
+  const on = toBool(value);
   return (
     <span className={cn('inline-flex items-center gap-1 text-xs font-medium', on ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}>
       {on ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
@@ -148,18 +155,82 @@ function LinkCell({ control, value, row, label }: { control: ListControl; value:
   );
 }
 
-/** 按列控件渲染单元格 */
-export default function CellValue({ mapping, value, row, full = false }: { mapping: FieldMapping; value?: unknown; row: Record<string, unknown>; full?: boolean }) {
+/** 行内启用开关渲染参数（仅列表 `Enable` 布尔列） */
+export interface CellRenderExtras {
+  /** 实体接口路径 */
+  type?: string;
+  /** 主键字段名 */
+  idField?: string;
+  /** 当前行主键值 */
+  recordKey?: unknown;
+  /** 是否允许行内操作（编辑权限且非只读） */
+  canToggle?: boolean;
+  /** 切换成功 */
+  onChanged?: (next: boolean) => void;
+  /** 切换失败 */
+  onToggleError?: (message: string) => void;
+}
+
+/** 行内开关单元格：失败时在行内提示，避免启用失败被误认为已生效 */
+function EnableCell({
+  mapping,
+  value,
+  extras,
+}: {
+  mapping: FieldMapping;
+  value: unknown;
+  extras: CellRenderExtras;
+}) {
+  const [error, setError] = useState('');
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <EnableSwitch
+        type={extras.type ?? ''}
+        idField={extras.idField ?? 'id'}
+        id={extras.recordKey}
+        enabled={toBool(value)}
+        disabled={!extras.canToggle}
+        label={mapping.field.header ?? mapping.field.displayName ?? mapping.field.name}
+        onChanged={extras.onChanged}
+        onError={(message) => {
+          setError(message || '');
+          extras.onToggleError?.(message);
+        }}
+      />
+      {error ? (
+        <span className="text-xs text-destructive" role="alert">{error}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/** 按列控件渲染单元格；传入 `extras` 时 `Enable` 布尔列渲染为可点击开关 */
+export default function CellValue({
+  mapping,
+  value,
+  row,
+  full = false,
+  extras,
+}: {
+  mapping: FieldMapping;
+  value?: unknown;
+  row: Record<string, unknown>;
+  full?: boolean;
+  extras?: CellRenderExtras;
+}) {
   const control = resolveListControl(mapping);
   const raw = value === undefined ? preferredValue(mapping, row) : value;
   const cell = raw;
   const title = control.title ? expandTemplate(control.title, row) : undefined;
   const className = cellClassName(control.className);
+  // 行内开关只认字段名 Enable，其它布尔列保持只读图标，避免误改状态位
+  const enableField = !!extras && isBooleanField(mapping.field) && mapping.field.name.toLowerCase() === 'enable';
 
   switch (control.type) {
     case 'key':
       return <span className={cn('font-mono text-xs text-muted-foreground', className)}>{String(cell ?? '')}</span>;
     case 'bool':
+      if (enableField && extras) return <EnableCell mapping={mapping} value={cell} extras={extras} />;
       return <BooleanCell value={cell} />;
     case 'enum': {
       if (cell === null || cell === undefined || cell === '') return <span className="text-muted-foreground">-</span>;
