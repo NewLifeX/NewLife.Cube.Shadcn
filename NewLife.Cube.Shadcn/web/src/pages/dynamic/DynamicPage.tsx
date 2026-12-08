@@ -39,6 +39,7 @@ import { buildTreeRows, collectExpandableKeys, detectTreeField, flattenTreeRows 
 import { resolveTreeLabelField } from '@/lib/treeSelect';
 import type { TreeSelectContext } from '@/components/items/TreeSelect';
 import { buildSubmitData, columnWidthHint, formatStatValue, isBooleanField, resolveColumnWidthRange } from '@/lib/fieldControls';
+import { applyQueryDefaults } from '@/lib/queryDefaults';
 import { ensureChinaMap, hasMapChart, normalizeMapOption } from '@/lib/chinaMap';
 import { subscribeAiFill } from '@/lib/aiFill';
 import { clearAiListQuery, setAiListQuery } from '@/lib/aiContext';
@@ -51,7 +52,9 @@ import {
   parsePageScope,
   type ViewOperation,
 } from '@/lib/listScope';
-import { getCellRenderer, getPageComponent, getToolbarRenderer } from '@/lib/renderers';
+import { getCellRenderer, getPageComponent, getToolbarRenderer, registerPageComponent } from '@/lib/renderers';
+import TenantMembers from '@/pages/admin/TenantMembers';
+import AuditLogs from '@/pages/admin/AuditLogs';
 import { toast } from '@/lib/toast';
 import { useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
@@ -324,6 +327,15 @@ export default function DynamicPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routePath, userKey, scopeKey]);
 
+  // 成员管理入口（SPA-63r）：租户列表行的「成员」链接需要能落到成员管理页
+  useEffect(() => {
+    // 审计日志按用途单独排版（SPA-66r），不再套通用增删改查表格
+    registerPageComponent('/Admin/Log', AuditLogs);
+    registerPageComponent('/admin/audit-logs', AuditLogs);
+    registerPageComponent('/Admin/TenantUser/Manage', TenantMembers);
+    registerPageComponent('/admin/tenant-members', TenantMembers);
+  }, []);
+
   // AI 智能填充：合并到表单并打开弹窗
   useEffect(
     () =>
@@ -524,7 +536,8 @@ export default function DynamicPage() {
   const openAdd = () => {
     setFormMode('add');
     setRecordId(0);
-    setFormModel({});
+    // 新增表单支持用查询参数预填（如从租户列表「成员管理」带 tenantId 进入）
+    setFormModel(applyQueryDefaults(page.addFields.length ? page.addFields : page.editFields, {}, location.search));
     setFormErrors([]);
     setFormGeneralError('');
     setFormOpen(true);

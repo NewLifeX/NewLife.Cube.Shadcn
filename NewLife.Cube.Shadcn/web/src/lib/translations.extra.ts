@@ -393,4 +393,5 @@ export const EXTRA_EN: Record<string, string> = {
   '最近失败': 'Recent failures',
   成功: 'Success',
   失败: 'Failed',
+  展开全文: 'Show all',
 };
