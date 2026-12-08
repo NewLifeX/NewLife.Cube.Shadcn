@@ -8,8 +8,13 @@
  * - 失败条目左侧描红，便于快速扫读。
  *
  * 数据来自 `/api/Admin/Log`（只读）。字段名兼容 PascalCase / camelCase。
+ *
+ * 可从带筛选参数的入口进入：定时作业列表的「日志」列下发 `/Admin/Log?category=CronJob&linkId={Id}`、
+ * 「作业日志」列下发 `/Admin/Log?category=JobService&linkId={Id}`（见 `CronJobController`）。
+ * 因此页面把查询串转成请求参数，并在页头展示当前筛选，避免用户误以为看到的是全量日志。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { CircleAlert, CircleCheck, RefreshCw } from 'lucide-react';
 import { getFieldValue } from '@newlifex/cube';
 import { Badge } from '@/components/ui/badge';
@@ -40,6 +45,28 @@ export interface AuditLogSummary {
 /** 是否成功（兼容 1/"1"/true） */
 export function isLogSuccess(value: unknown): boolean {
   return value === true || value === 1 || value === '1' || value === 'true' || value === 'True';
+}
+
+/**
+ * 查询串 → 列表请求参数。
+ *
+ * 保留后端可识别的筛选（category / linkId / action / success / userId 等），剔除分页与排序，
+ * 分页由页面自己控制，避免入口链接里的 pageIndex 覆盖当前页。
+ *
+ * @param search 当前查询串（可带前导 `?`）
+ * @returns 列表筛选参数
+ * @example logQueryParams('?category=CronJob&linkId=12') // { category: 'CronJob', linkId: '12' }
+ */
+export function logQueryParams(search?: string | null): Record<string, string> {
+  const params = new URLSearchParams((search ?? '').replace(/^\?/, ''));
+  const result: Record<string, string> = {};
+  for (const [key, value] of params.entries()) {
+    const name = key.trim();
+    if (!name || !value) continue;
+    if (['pageindex', 'pagesize', 'sort', 'desc'].includes(name.toLowerCase())) continue;
+    result[name] = value;
+  }
+  return result;
 }
 
 /** 读取文本 */
@@ -84,6 +111,10 @@ export function summarizeLogs(rows: AuditLogRow[]): AuditLogSummary {
 /** 审计日志列表 */
 export default function AuditLogs() {
   const t = useT();
+  const location = useLocation();
+  // 入口链接带筛选（如 `/Admin/Log?category=CronJob&linkId=12`）时把查询串转成列表条件
+  const queryKey = location.search;
+  const filters = useMemo(() => logQueryParams(queryKey), [queryKey]);
   const [rows, setRows] = useState<AuditLogRow[]>([]);
   const [total, setTotal] = useState(0);
   const [pageIndex, setPageIndex] = useState(1);
@@ -96,7 +127,7 @@ export default function AuditLogs() {
     setLoading(true);
     setError('');
     try {
-      const res = await silentApi.page.getList('/Admin/Log', { pageIndex: index, pageSize });
+      const res = await silentApi.page.getList('/Admin/Log', { ...filters, pageIndex: index, pageSize });
       const list = (res.data ?? []).map(toAuditRow);
       setRows(list);
       setTotal(res.page?.totalCount ?? list.length);
@@ -107,7 +138,12 @@ export default function AuditLogs() {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageSize, t]);
+  }, [pageSize, filters, t]);
+
+  // 入口参数变化（如从不同作业点进日志）回到第一页重新查询
+  useEffect(() => {
+    setPageIndex(1);
+  }, [queryKey]);
 
   useEffect(() => {
     void load(pageIndex);

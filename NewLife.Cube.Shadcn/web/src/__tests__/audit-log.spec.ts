@@ -1,6 +1,6 @@
 // 审计日志按用途排版（SPA-66r）
 import { describe, expect, it } from 'vitest';
-import { isLogSuccess, summarizeLogs, toAuditRow } from '@/pages/admin/AuditLogs';
+import { isLogSuccess, logQueryParams, summarizeLogs, toAuditRow } from '@/pages/admin/AuditLogs';
 
 describe('审计日志归一（SPA-66r）', () => {
   it('结论兼容 1/"1"/true，失败为默认', () => {
@@ -39,5 +39,13 @@ describe('审计日志归一（SPA-66r）', () => {
       toAuditRow({ id: 3, success: true }),
     ];
     expect(summarizeLogs(rows)).toEqual({ total: 3, success: 2, failed: 1 });
+  });
+
+  it('入口筛选参数转为列表条件，剔除分页与排序', () => {
+    // 定时作业列表下发 /Admin/Log?category=CronJob&linkId={Id}
+    expect(logQueryParams('?category=CronJob&linkId=12')).toEqual({ category: 'CronJob', linkId: '12' });
+    expect(logQueryParams('?category=JobService&pageIndex=2&pageSize=50&sort=id&desc=true')).toEqual({ category: 'JobService' });
+    expect(logQueryParams('')).toEqual({});
+    expect(logQueryParams(null)).toEqual({});
   });
 });
