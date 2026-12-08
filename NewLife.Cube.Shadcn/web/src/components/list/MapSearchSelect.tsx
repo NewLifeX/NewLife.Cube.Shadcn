@@ -35,6 +35,8 @@ export default function MapSearchSelect({ provider, value, onChange, placeholder
   const [keyword, setKeyword] = useState('');
   const [options, setOptions] = useState<MapOption[]>([]);
   const [loading, setLoading] = useState(false);
+  /** 请求失败（网络/权限）与「有关键字但零结果」区分提示，避免静默空列表 */
+  const [failed, setFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seq = useRef(0);
 
@@ -49,6 +51,7 @@ export default function MapSearchSelect({ provider, value, onChange, placeholder
       try {
         const list = await searchMapOptions(provider, text);
         if (current !== seq.current) return;
+        setFailed(false);
         setOptions((prev) => {
           // 新结果可能不含当前选中项，保留原选项避免回显退化成编号
           const kept = prev.find((item) => String(item.value) === String(value));
@@ -56,7 +59,10 @@ export default function MapSearchSelect({ provider, value, onChange, placeholder
           return list;
         });
       } catch {
-        if (current === seq.current) setOptions([]);
+        if (current === seq.current) {
+          setOptions([]);
+          setFailed(true);
+        }
       } finally {
         if (current === seq.current) setLoading(false);
       }
@@ -149,8 +155,14 @@ export default function MapSearchSelect({ provider, value, onChange, placeholder
                 <span className="truncate">{option.label}</span>
               </button>
             ))
+          ) : failed ? (
+            <p className="py-4 text-center text-xs text-destructive" data-testid="map-search-failed">
+              {t('关联数据加载失败，请稍后重试')}
+            </p>
           ) : (
-            <p className="py-4 text-center text-xs text-muted-foreground">{t('暂无数据')}</p>
+            <p className="py-4 text-center text-xs text-muted-foreground" data-testid="map-search-empty">
+              {keyword.trim() ? t('未找到匹配项，请更换关键字') : t('暂无数据')}
+            </p>
           )}
         </div>
         <div className="mt-2 flex items-center justify-end border-t pt-2">

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FieldMapping } from '@newlifex/cube';
 import { mapProviderOf, resolveSearchControl, splitSearchControls } from '@/lib/fieldControls';
-import { toMapOption, normalizeMapOptions, isUserProvider, mapApiPath } from '@/lib/mapSearch';
+import { toMapOption, normalizeMapOptions, isUserProvider, mapApiPath, mapSearchParams } from '@/lib/mapSearch';
 
 function mapping(field: Record<string, unknown>, widget: FieldMapping['widget'] = 'text'): FieldMapping {
   return { widget, field: { name: String(field.name ?? 'F'), ...field } } as unknown as FieldMapping;
@@ -86,10 +86,22 @@ describe('关联搜索选项归一', () => {
     ]);
   });
 
-  it('用户实体走专用检索接口，其它实体走 /api/{entity}', () => {
+  it('按区域拼实体路径，不带 /Index，Area 归 Cube 区', () => {
     expect(isUserProvider({ entity: 'user', key: 'Id', display: 'Name' })).toBe(true);
     expect(mapApiPath({ entity: 'User', key: 'Id', display: 'Name' })).toBe('/Cube/UserSearch');
-    // 基址由共享包解析（会补 `/api` 前缀），这里只断言落到实体路由
-    expect(mapApiPath(provider)).toBe('/Tenant');
+    // 实测：/api/{entity} 404、/api/{area}/{entity} 200、带 /Index 报 500
+    expect(mapApiPath(provider)).toBe('/Admin/Tenant');
+    expect(mapApiPath({ entity: 'Department', key: 'Id', display: 'Name' })).toBe('/Admin/Department');
+    expect(mapApiPath({ entity: 'Role', key: 'Id', display: 'Name' })).toBe('/Admin/Role');
+    expect(mapApiPath({ entity: 'area', key: 'Id', display: 'Name' })).toBe('/Cube/Area');
+    expect(mapApiPath({ entity: 'Cube/Area', key: 'Id', display: 'Name' })).toBe('/Cube/Area');
+    expect(mapApiPath(provider)).not.toContain('/Index');
+  });
+
+  it('关键字统一用 key，不再带 q（q 会在部分实体上静默 0 行）', () => {
+    const params = mapSearchParams('默认');
+    expect(params).toEqual({ key: '默认', pageSize: 20 });
+    expect(params).not.toHaveProperty('q');
+    expect(mapSearchParams('  ')).toEqual({ pageSize: 20 });
   });
 });

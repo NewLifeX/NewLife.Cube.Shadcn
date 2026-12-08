@@ -315,6 +315,8 @@ export const EXTRA_EN: Record<string, string> = {
   // 关联字段远程模糊搜索（SPA-20r）
   搜索关联数据: 'Search related data',
   输入关键字搜索: 'Type a keyword to search',
+  '未找到匹配项，请更换关键字': 'No match found; try a different keyword',
+  '关联数据加载失败，请稍后重试': 'Failed to load related data; try again later',
   '远程搜索关联数据，输入关键字后从关联表取前 20 条': 'Search the related table remotely; the first 20 matches are listed',
 
   // Cron 表达式编辑器（SPA-34r）

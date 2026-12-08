@@ -6,15 +6,26 @@
  *
  * 数据来源：
  * - 用户实体：`/Cube/UserSearch?key=`，按用户名、昵称、手机号模糊匹配；
- * - 其它实体：`GET /api/{entity}?q=` 取前 20 条，显示字段取 `mapProvider.display`。
+ * - 其它实体：`GET /api/{area}/{entity}?key=&pageSize=20`，显示字段取 `mapProvider.display`。
+ *
+ * 实测（2026-12，`https://localhost:7116`）：
+ * - `key` 是通用关键字参数（Department/Role/User/Tenant 均生效）；
+ * - `q` 只有 `User`/`Area` 认，对 Department/Role/Tenant 一律返回 0 行且不报错（静默无结果），
+ *   因此这里统一发 `key`，不发 `q`；
+ * - 列表路由是 `/api/{area}/{entity}`，**不带 `/Index`**（带 `/Index` 报 500），
+ *   `Area` 属 `Cube` 区域，其余实体在 `Admin` 区域。
  *
  * 本文件只做纯函数解析与接口调用，不依赖 DOM，便于单测。
  */
 import { getFieldValue, getServiceBaseUrl } from '@newlifex/cube';
-import api, { API_BASE } from '@/api';
+import api, { API_BASE, silentApi } from '@/api';
 import type { MapProvider } from '@/lib/fieldControls';
+
 /** 远程搜索建议条数 */
 export const MAP_SEARCH_PAGE_SIZE = 20;
+
+/** 已知归属 `Cube` 区域的实体（其余实体按 `Admin` 处理）；键为小写，值为规范实体名 */
+const CUBE_AREA_ENTITIES: Record<string, string> = { area: 'Area', cronjob: 'CronJob', applog: 'AppLog', chat: 'Chat' };
 
 /** 下拉选项 */
 export interface MapOption {
@@ -30,17 +41,25 @@ export function isUserProvider(provider?: MapProvider): boolean {
 }
 
 /**
- * 关联表列表接口地址。
+ * 关联表列表接口路径（区域感知）。
  *
- * 用户实体走 `/Cube/UserSearch` 服务接口，其余按实体名推导到实体接口 `/api/{entity}`；
- * 由共享包的 `resolveRequestUrl` 解析成最终地址（补全 `/api` 前缀），这里不重复拼接。
+ * 用户实体走 `/Cube/UserSearch` 服务接口；其余拼 `/api/{area}/{entity}`，
+ * `Area` 等 Cube 区域实体落到 `/api/Cube/...`，其余落到 `/api/Admin/...`。
+ * 不带 `/Index`：带 `/Index` 时后端报「要查看的数据[Index]不存在」（实测 code=500）。
  *
  * @param provider 关联表信息
  * @returns 接口相对地址
+ * @example mapApiPath({ entity: 'Tenant', key: 'Id', display: 'Name' }) // '/Admin/Tenant'
+ * @example mapApiPath({ entity: 'Area', key: 'Id', display: 'Name' }) // '/Cube/Area'
  */
 export function mapApiPath(provider: MapProvider): string {
   if (isUserProvider(provider)) return '/Cube/UserSearch';
-  return `/${provider.entity.replace(/^\/+/, '')}`;
+  const raw = provider.entity.replace(/^\/+/, '').replace(/^api\//i, '');
+  // 显式声明了区域时尊重声明（如 'Admin/Tenant'、'Cube/Area'）
+  if (/^(Admin|Cube)\//i.test(raw)) return `/${raw}`;
+  const cubeEntity = CUBE_AREA_ENTITIES[raw.toLowerCase()];
+  if (cubeEntity) return `/Cube/${cubeEntity}`;
+  return `/Admin/${raw}`;
 }
 
 /** 读取非空字符串 */
@@ -113,6 +132,21 @@ export function normalizeMapOptions(provider: MapProvider, body: unknown): MapOp
 }
 
 /**
+ * 远程搜索请求参数。
+ *
+ * 统一使用 `key`（实测通用）；**不要**再带 `q`：部分实体认 `q` 且与 `key` 同时出现时，
+ * 空 `key` 会覆盖 `q` 造成结果互相干扰（实测 Tenant 上 `q=Default&key=Default` 得 0 行）。
+ *
+ * @param keyword 关键字
+ * @returns 请求参数（无关键字时返回空对象，取首屏）
+ * @example mapSearchParams('默认') // { key: '默认', pageSize: 20 }
+ */
+export function mapSearchParams(keyword?: string): Record<string, unknown> {
+  const key = keyword?.trim();
+  return key ? { key, pageSize: MAP_SEARCH_PAGE_SIZE } : { pageSize: MAP_SEARCH_PAGE_SIZE };
+}
+
+/**
  * 按关键字远程搜索关联项；空关键字返回首屏建议。
  *
  * @param provider 关联表信息
@@ -120,13 +154,19 @@ export function normalizeMapOptions(provider: MapProvider, body: unknown): MapOp
  * @returns 建议列表；请求失败由调用方转为空列表
  */
 export async function searchMapOptions(provider: MapProvider, keyword?: string): Promise<MapOption[]> {
-  const key = keyword?.trim() || undefined;
-  const isUser = isUserProvider(provider);
-  const res = await api.client.request<unknown>({
-    url: mapApiPath(provider),
-    method: 'get',
-    params: isUser ? { key } : { q: key, pageSize: MAP_SEARCH_PAGE_SIZE },
-    ...(isUser ? { baseURL: getServiceBaseUrl(API_BASE) } : {}),
+  const params = mapSearchParams(keyword);
+  if (isUserProvider(provider)) {
+    const res = await api.client.request<unknown>({
+      url: '/Cube/UserSearch',
+      method: 'get',
+      params: { key: params.key },
+      baseURL: getServiceBaseUrl(API_BASE),
+    });
+    return normalizeMapOptions(provider, res.data);
+  }
+  const res = await silentApi.page.getList<Record<string, unknown>>(mapApiPath(provider), {
+    pageIndex: 1,
+    ...params,
   });
   return normalizeMapOptions(provider, res.data);
 }
