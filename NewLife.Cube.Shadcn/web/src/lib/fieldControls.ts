@@ -407,18 +407,18 @@ export function resolveColumnWidthRange(field: DataField): ColumnWidthRange | un
 }
 
 /**
- * 列宽提示：超过交互阈值（80~640）后只用上限约束、下限交给浏览器按内容收缩，
- * 避免表格被多个最小宽撑到必须横向滚动；区间相等即固定宽度。
+ * 列宽提示：严格使用声明的最小/最大宽度。
+ *
+ * 声明了区间的列必须落在区间内——短内容不缩到下限以下、长内容不撑到上限以上；
+ * 区间相等即固定宽度。未声明区间的列返回空对象，由调用方保持原定宽。
  *
  * @param range 列宽区间
  * @returns 可直接用于样式的最小/最大宽度
+ * @example columnWidthHint({ min: 320, max: 640 }) // { minWidth: 320, maxWidth: 640 }
  */
 export function columnWidthHint(range?: ColumnWidthRange): { minWidth?: number; maxWidth?: number } {
   if (!range) return {};
-  if (range.min === range.max) return { minWidth: range.min, maxWidth: range.min };
-  const minWidth = Math.min(range.min, 80);
-  const maxWidth = Math.max(range.max, 640);
-  return { minWidth, maxWidth };
+  return { minWidth: range.min, maxWidth: range.max };
 }
 
 /** 千分位数字（固定小数位，四舍五入） */

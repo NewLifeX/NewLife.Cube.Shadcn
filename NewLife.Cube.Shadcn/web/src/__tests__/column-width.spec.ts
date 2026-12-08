@@ -24,9 +24,22 @@ describe('列宽区间（SPA-21s）', () => {
     expect(columnWidthHint(resolveColumnWidthRange(field({ name: 'Y', minWidth: 120, columnMaxWidth: 60 })))).toEqual({ minWidth: 120, maxWidth: 120 });
   });
 
-  it('宽列只做上限约束，窄列只做下限约束', () => {
-    expect(columnWidthHint({ min: 320, max: 640 })).toEqual({ minWidth: 80, maxWidth: 640 });
-    expect(columnWidthHint({ min: 40, max: 160 })).toEqual({ minWidth: 40, maxWidth: 640 });
+  it('严格使用声明区间，不做 80/640 兜底', () => {
+    expect(columnWidthHint({ min: 320, max: 640 })).toEqual({ minWidth: 320, maxWidth: 640 });
+    expect(columnWidthHint({ min: 120, max: 220 })).toEqual({ minWidth: 120, maxWidth: 220 });
     expect(columnWidthHint(undefined)).toEqual({});
+  });
+
+  it('后端真实列宽（日志）逐组落在声明区间内', () => {
+    // 实测 GET /api/Admin/Log/meta：Remark 320-640、Action 120-220、TraceId 80-160、CreateTime 90-160
+    const cases: [string, number, number][] = [
+      ['Remark', 320, 640],
+      ['Action', 120, 220],
+      ['TraceId', 80, 160],
+      ['CreateTime', 90, 160],
+    ];
+    for (const [name, min, max] of cases) {
+      expect(columnWidthHint(resolveColumnWidthRange(field({ name, minWidth: min, columnMaxWidth: max })))).toEqual({ minWidth: min, maxWidth: max });
+    }
   });
 });

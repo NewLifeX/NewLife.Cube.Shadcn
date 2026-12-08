@@ -78,9 +78,25 @@ export function isCompleteCron(expression?: string | null): boolean {
   return splitCron(expression).length === 6;
 }
 
-/** 把一段文本里的星期缩写替换为数字（只处理整段中出现的字母） */
+/**
+ * 把一段文本里的星期缩写替换为数字。
+ *
+ * 按关键字（3 位字母）整体替换，而不是要求整段都是字母：`MON-FRI` → `1-5`、
+ * `MON,WED` → `1,3`、`SUN/2` → `0/2` 都要能归一（与后端 `\b[A-Za-z]{3}\b` 同口径）。
+ *
+ * 再把星期里的 `7`（部分解析器把周日记作 7）统一为 `0`：
+ * `7` → `0`、`5-7` → `5-0`、`1-7` → `1-0`（整周）、`1,7` → `1,0`。
+ * 倒序区间（如 `5-7`）在 0~6 编号里仍是合法的环绕区间，不必展开。
+ *
+ * @param segment 星期段文本
+ * @returns 归一后的星期段
+ * @example normalizeWeekTokens('MON-FRI') // '1-5'
+ * @example normalizeWeekTokens('5-7') // '5-0'
+ */
 export function normalizeWeekTokens(segment: string): string {
-  return segment.replace(/[A-Za-z]+/g, (word) => WEEK_MAP[word.toUpperCase()] ?? word);
+  const replaced = String(segment ?? '').replace(/\b[A-Za-z]{3}\b/g, (word) => WEEK_MAP[word.toUpperCase()] ?? word);
+  // 只改写纯数字 7 或含 7 的区间/枚举/步进；`?`、`*` 等原样保留
+  return replaced.replace(/(^|[-,#/])(7)(?=$|[-,#/])/g, (_all, prefix: string) => `${prefix}0`);
 }
 
 /**
@@ -125,9 +141,12 @@ export function setCronSegment(expression: string | null | undefined, index: num
 function weekName(value: string, t?: (text: string) => string): string {
   const key = WEEK_LABEL_KEYS[value];
   if (!key) {
-    // 带缩写（MON）时先归一为数字再取名，避免预览里露出英文缩写
-    const normalized = WEEK_LABEL_KEYS[normalizeWeekTokens(value)];
-    return normalized && t ? t(normalized) : (normalized ? fallback(normalized) : value);
+    // 带缩写（MON）或后续校验符（MON/2、MON#2）时先归一为数字再取名，避免预览里露出英文缩写；
+    // 后缀（`/n`、`#n`）属于星期选择规则，展示时只取星期本身
+    const base = String(value ?? '').split(/[/#]/)[0] ?? '';
+    const normalized = WEEK_LABEL_KEYS[normalizeWeekTokens(base)];
+    const label = normalized ? (t ? t(normalized) : fallback(normalized)) : base;
+    return label || value;
   }
   return t ? t(key) : fallback(key);
 }
@@ -167,6 +186,9 @@ const DEFAULT_TEXT: Record<string, string> = {
 /**
  * 把一段翻译成人话：覆盖通配、步进、区间、枚举这几种常见写法。
  *
+ * 星期段会先剥离 `MON-FRI`/`MON,WED` 里的英文缩写与 `/n`、`#n` 等选择符再取名，
+ * 预览里不会残留 `MON/2` 这类英文占位。
+ *
  * @param segment 段名
  * @param value 段值
  * @param t 翻译函数
@@ -183,29 +205,37 @@ export function describeCronSegment(segment: CronSegment, value: string, t?: (te
     return t ? t(key) : fallback(key, vars);
   };
   const unit = t ? t(`cron.seg.${segment}`) : fallback(`cron.seg.${segment}`);
+  // 星期段统一先归一：英文缩写 → 数字、7 → 0；否则后面的正则匹配不到 `MON-FRI`
+  const text = segment === 'week' ? normalizeWeekTokens(String(value ?? '')) : String(value ?? '');
 
-  if (segment === 'week' && value === '?') return tr('cron.anyWeek');
-  if (value === '*') return tr('cron.everyUnit', { unit });
-  if (value === '?') return tr('cron.anyUnit', { unit });
+  if (segment === 'week' && text === '?') return tr('cron.anyWeek');
+  if (text === '*') return tr('cron.everyUnit', { unit });
+  if (text === '?') return tr('cron.anyUnit', { unit });
 
-  const step = /^\*\/(\d+)$/.exec(value);
+  const step = /^\*\/(\d+)$/.exec(text);
   if (step) return tr('cron.everyStep', { step: step[1]!, unit });
 
-  const range = /^(\S+)-(\S+)$/.exec(value);
+  const range = /^(\S+)-(\S+)$/.exec(text);
   if (range) {
     const from = segment === 'week' ? weekName(range[1]!, t) : range[1]!;
     const to = segment === 'week' ? weekName(range[2]!, t) : range[2]!;
     return tr('cron.rangeUnit', { from, to, unit });
   }
 
-  const list = value.split(',');
+  const list = text.split(',');
   if (list.length > 1) {
     const names = list.map((item) => (segment === 'week' ? weekName(item, t) : item));
     return tr('cron.listUnit', { list: names.join(' / '), unit });
   }
 
-  if (segment === 'week') return weekName(value, t);
-  return tr('cron.atUnit', { value, unit });
+  if (segment === 'week') {
+    // `1/2`、`1#2` 这类选择符：只看星期本身，后缀原样保留在括号里，避免显示成裸英文
+    const suffix = /[/#]/.exec(text);
+    const base = suffix ? text.slice(0, suffix.index) : text;
+    const name = weekName(base, t);
+    return suffix ? `${name}（${text}）` : name;
+  }
+  return tr('cron.atUnit', { value: text, unit });
 }
 
 /**

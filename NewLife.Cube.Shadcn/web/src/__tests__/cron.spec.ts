@@ -17,6 +17,16 @@ describe('Cron 归一（SPA-34r）', () => {
     expect(normalizeCron(' 0  30 2  * * * ')).toBe('0 30 2 * * *');
   });
 
+  it('枚举、步进与 7 归一到数字（含倒序区间 5-7→5-0）', () => {
+    expect(normalizeCron('0 0 9 ? * MON,WED')).toBe('0 0 9 ? * 1,3');
+    expect(normalizeCron('0 0 9 ? * SUN/2')).toBe('0 0 9 ? * 0/2');
+    expect(normalizeCron('0 0 9 ? * 7')).toBe('0 0 9 ? * 0');
+    expect(normalizeCron('0 0 9 ? * 5-7')).toBe('0 0 9 ? * 5-0');
+    expect(normalizeCron('0 0 9 ? * 1-7')).toBe('0 0 9 ? * 1-0');
+    expect(normalizeCron('0 0 9 ? * 1,7')).toBe('0 0 9 ? * 1,0');
+    expect(normalizeCron('0 0 9 ? * MON#2')).toBe('0 0 9 ? * 1#2');
+  });
+
   it('只归一星期段，日/月段里的字母保持原样', () => {
     expect(normalizeCron('0 0 9 MON * TUE')).toBe('0 0 9 MON * 2');
   });
@@ -43,9 +53,19 @@ describe('Cron 人话预览', () => {
     expect(describeCronSegment('week', '?')).toBe('任意星期');
   });
 
+  it('星期缩写与选择符不残留英文', () => {
+    expect(describeCronSegment('week', 'MON-FRI')).toBe('星期 周一 到 周五');
+    expect(describeCronSegment('week', 'MON,WED')).toBe('星期 周一 / 周三');
+    expect(describeCronSegment('week', 'SUN/2')).toBe('周日（0/2）');
+    expect(describeCronSegment('week', '7')).toBe('周日');
+    expect(describeCronSegment('week', '5-7')).toBe('星期 周五 到 周日');
+    expect(describeCronSegment('week', 'MON#2')).toBe('周一（1#2）');
+  });
+
   it('完整表达式给出预览，段数不足返回空串', () => {
     const summary = describeCron('0 0 9 * * MON');
     expect(summary).toContain('周一');
     expect(summary).toContain('时 9');
+    expect(summary).not.toContain('MON');
     expect(describeCron('0 0 9')).toBe('');
   });});
