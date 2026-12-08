@@ -16,6 +16,7 @@ import { useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
 import { toast } from '@/lib/toast';
 import api from '@/api';
+import TenantSummary from './TenantSummary';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -175,6 +176,9 @@ export default function Profile() {
           </div>
         ))}
       </div>
+
+      {/* 我的租户摘要（SPA-12）：仅多租户开启时渲染 */}
+      <TenantSummary />
 
       {/* 基本资料 */}
       <div className="rounded-lg border bg-card p-6">

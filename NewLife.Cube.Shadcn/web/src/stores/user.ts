@@ -17,6 +17,8 @@ import {
   type UserInfo,
 } from '@newlifex/cube';
 import api from '@/api';
+import { switchTenantRequest } from '@/api/tenants';
+import { TenantSwitchBusyError } from '@/lib/tenants';
 
 /** 密码登录附加参数 */
 export interface LoginOptions {
@@ -39,6 +41,8 @@ interface UserState {
   fetchMenus: () => Promise<MenuItem[]>;
   getMenuPermission: (path: string) => Record<string, string>;
   switchTenant: (tenantId: number) => Promise<void>;
+  /** 进行中的租户切换目标；null=空闲。顶栏与租户页据此禁用全部切换入口 */
+  switchingTenantId: number | null;
 }
 
 let logic: AuthLogic | null = null;
@@ -50,6 +54,7 @@ export const useUserStore = create<UserState>((set, get) => {
     userInfo: null,
     permissions: [],
     menus: [],
+    switchingTenantId: null,
 
     isLoggedIn: () => !!api.tokenManager.getToken(),
 
@@ -92,7 +97,17 @@ export const useUserStore = create<UserState>((set, get) => {
     getMenuPermission: (path: string) => getMenuPermission(get().menus, path),
 
     switchTenant: async (tenantId) => {
-      await api.user.switchTenant(tenantId);
+      // 同一时刻只接受一次切换（顶栏、租户页共用）；成功后保持锁定直到整页刷新，以最先被接受的为准
+      if (get().switchingTenantId !== null) throw new TenantSwitchBusyError();
+      set({ switchingTenantId: tenantId });
+      try {
+        // 失败由调用方按真实消息提示一次；成功后新租户已写入服务端 HttpOnly Cookie
+        await switchTenantRequest(tenantId);
+      } catch (err) {
+        set({ switchingTenantId: null });
+        throw err;
+      }
+      clearPageMetaCache();
       // 租户切换后菜单/元数据/数据全部变化，直接整页刷新最稳妥
       window.location.reload();
     },

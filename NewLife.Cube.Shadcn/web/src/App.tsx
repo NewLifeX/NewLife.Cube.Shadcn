@@ -7,6 +7,7 @@ import Activate from './pages/activate/Activate';
 import Home from './pages/home/Home';
 import Profile from './pages/profile/Profile';
 import ProfileSecurity from './pages/profile/ProfileSecurity';
+import ProfileTenants from './pages/profile/ProfileTenants';
 import DynamicPage from './pages/dynamic/DynamicPage';
 import NotifyCenter from './pages/notify/NotifyCenter';
 import RolePermission from './pages/admin/RolePermission';
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="home" element={<Home />} />
           <Route path="profile" element={<Profile />} />
           <Route path="profile/security" element={<ProfileSecurity />} />
+          <Route path="profile/tenants" element={<ProfileTenants />} />
           <Route path="notify" element={<NotifyCenter />} />
           <Route path="admin/role-permission" element={<RolePermission />} />
           <Route path="admin/user-roles" element={<UserRoles />} />

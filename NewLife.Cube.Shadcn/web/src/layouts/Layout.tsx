@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import {
-  Bell, ChevronDown, ChevronRight, Globe2, LayoutDashboard, LogOut, Moon, PanelLeft, PanelLeftClose, Settings2,
+  Bell, Building2, ChevronDown, ChevronRight, Globe2, LayoutDashboard, LogOut, Moon, PanelLeft, PanelLeftClose, Settings2,
   ShieldCheck, Sun, User,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,8 @@ import NotifyBell from '@/components/notify/NotifyBell';
 import AiAssistant from '@/components/ai/AiAssistant';
 import api from '@/api';
 import { LANGUAGES } from '@/lib/i18n';
+import { toast } from '@/lib/toast';
+import { isTenantSwitchBusy, isUnauthorizedError, tenantErrorMessage } from '@/lib/tenants';
 import {
   closeAllTabs, closeOtherTabs, closeTab, createTab, isHomePath, openTab, shouldAutoCollapseSidebar, type TabItem,
 } from '@newlifex/cube';
@@ -39,6 +41,7 @@ const BUILTIN_TITLES: Record<string, string> = {
   '/home': '首页',
   '/profile': '个人中心',
   '/profile/security': '安全中心',
+  '/profile/tenants': '我的租户',
   '/notify': '消息中心',
   '/admin/role-permission': '角色权限',
   '/admin/user-roles': '用户角色',
@@ -95,7 +98,7 @@ export default function Layout() {
   const {
     collapsed, toggleCollapse, darkMode, toggleDark, siteName, logo, setSite, language, setLanguage, siteLanguage, layout, setLayout,
   } = useAppStore();
-  const { userInfo, fetchUserInfo, logout, switchTenant } = useUserStore();
+  const { userInfo, fetchUserInfo, logout, switchTenant, switchingTenantId } = useUserStore();
 
   const [menus, setMenus] = useState<CubeMenuItem[]>([]);
   const setFlatMenus = useMenuStore((s) => s.setMenus);
@@ -263,8 +266,28 @@ export default function Layout() {
   const showMenuSearch = useAppStore((s) => s.site?.features?.menuSearch !== false);
   const currentLanguageLabel = LANGUAGES.find((item) => item.value === language)?.label ?? language;
 
-  /** 租户切换：仅多租户用户可用 */
+  /** 租户切换：仅多租户用户可用。仅系统管理员在 /Auth/Info.tenants 为空但身处租户内（进入非成员租户）时仍显示，以便看到当前租户并返回；普通用户保持原行为 */
   const tenants = userInfo?.enableTenant ? userInfo.tenants ?? [] : [];
+  // 系统管理员进入本人非成员租户时，可切换列表没有当前租户，补一项避免下拉误显示为“管理后台”（仅管理员）
+  const currentTenantId = userInfo?.tenantId ?? 0;
+  const extraCurrentTenant = userInfo?.enableTenant && userInfo.isSystemAdmin === true && currentTenantId > 0 && !tenants.some((tenant) => tenant.id === currentTenantId)
+    ? userInfo?.tenantName || userInfo?.tenantCode || `#${currentTenantId}`
+    : '';
+  const showTenantSwitch = userInfo?.isSystemAdmin === true
+    // 管理员始终可返回管理后台（tenantId=0），所以有可切换项或身处非成员租户时显示
+    ? tenants.length > 0 || extraCurrentTenant !== ''
+    // 普通用户只有存在“当前以外”的可切换租户才显示；仅当前项或为空时保持原行为不显示
+    : tenants.some((tenant) => tenant.id !== currentTenantId);
+
+  /** 切换租户：失败时用后端真实消息提示一次；401 保持全局未授权处理；已有切换在进行时静默忽略 */
+  const handleSwitchTenant = async (tenantId: number) => {
+    try {
+      await switchTenant(tenantId);
+    } catch (err) {
+      if (isTenantSwitchBusy(err) || isUnauthorizedError(err)) return;
+      toast.error(tenantErrorMessage(err, t('切换租户失败')));
+    }
+  };
 
   /** 菜单点击：newWindow 走新窗口，其余 SPA 跳转 */
   const goMenu = (menu: CubeMenuItem) => {
@@ -402,14 +425,17 @@ export default function Layout() {
             </DropdownMenu>
 
             {/* 租户切换 */}
-            {tenants.length > 0 && (
+            {showTenantSwitch && (
               <select
-                className="hidden h-8 max-w-32 rounded-md border border-input bg-background px-2 text-xs lg:block"
+                className="hidden h-8 max-w-32 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60 lg:block"
                 title={t('租户切换')}
-                value={String(userInfo?.tenantId ?? 0)}
-                onChange={(e) => void switchTenant(Number(e.target.value))}
+                data-testid="tenant-switch"
+                value={String(currentTenantId)}
+                disabled={switchingTenantId !== null}
+                onChange={(e) => void handleSwitchTenant(Number(e.target.value))}
               >
                 {userInfo?.isSystemAdmin && <option value="0">{t('管理后台')}</option>}
+                {extraCurrentTenant && <option value={String(currentTenantId)}>{extraCurrentTenant}</option>}
                 {tenants.map((tenant) => (
                   <option key={tenant.id} value={String(tenant.id)}>
                     {tenant.name || tenant.code || tenant.id}
@@ -448,6 +474,11 @@ export default function Layout() {
                 <DropdownMenuItem onClick={() => navigate('/profile/security')}>
                   <ShieldCheck className="mr-2 h-4 w-4" />{t('安全中心')}
                 </DropdownMenuItem>
+                {userInfo?.enableTenant ? (
+                  <DropdownMenuItem onClick={() => navigate('/profile/tenants')} data-testid="menu-my-tenants">
+                    <Building2 className="mr-2 h-4 w-4" />{t('我的租户')}
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem onClick={() => navigate('/notify')}>
                   <Bell className="mr-2 h-4 w-4" />{t('消息中心')}
                 </DropdownMenuItem>
