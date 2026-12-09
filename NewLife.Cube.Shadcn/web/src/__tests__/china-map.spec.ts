@@ -27,13 +27,17 @@ describe('地图图表归一', () => {
     expect((series.data as { name: string }[]).map((item) => item.name)).toEqual(['广东', '内蒙古']);
   });
 
-  it('非地图图表原样返回，已有 map 名不被覆盖', () => {
+  it('非地图图表原样返回', () => {
     const bar = { series: [{ type: 'bar', data: [1, 2, 3] }] };
     expect(normalizeMapOption(bar)).toBe(bar);
     expect(hasMapChart(bar)).toBe(false);
+  });
 
+  it('地图系列统一注册到共享的中国地图名', () => {
+    // 各皮肤渲染的是同一份离线中国地图，系列上的 map 名统一为共享常量，
+    // 否则散点 geo 与地图系列会指向两张不同的地图
     const custom = normalizeMapOption({ series: [{ type: 'map', map: 'custom', data: [{ name: '北京市' }] }] });
-    expect((custom.series as Record<string, unknown>[])[0]!.map).toBe('custom');
+    expect((custom.series as Record<string, unknown>[])[0]!.map).toBe(CHINA_MAP_NAME);
     expect(hasMapChart(custom)).toBe(true);
   });
 });
