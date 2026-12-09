@@ -9,6 +9,7 @@ import {
   asRecord,
   hasDataSource,
   resolveModelKey,
+  resolveWidthRange,
   timeSpanUnitOfDescription,
   type DataField,
   type FieldMapping,
@@ -388,27 +389,20 @@ export interface ColumnWidthRange {
   max: number;
 }
 
-/** 读取正数元数据（兼容 PascalCase） */
-function positiveNumber(field: DataField, key: string): number | undefined {
-  const value = Number(metaOf(field, key));
-  return Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
 /**
  * 解析列宽区间
  *
+ * 区间归一已上收到 `@newlifex/cube`：单端补齐默认上下限、写反自动交换。
+ *
  * @param field 列表字段元数据
- * @returns 有效区间；未声明 `minWidth` 时返回 undefined（保持原列宽）
+ * @returns 有效区间；未声明区间时返回 undefined（保持原列宽）
  * @example resolveColumnWidthRange({ name: 'Remark', minWidth: 320, columnMaxWidth: 640 }) // { min: 320, max: 640 }
  */
 export function resolveColumnWidthRange(field: DataField): ColumnWidthRange | undefined {
-  const min = positiveNumber(field, 'minWidth');
-  if (min === undefined) return undefined;
-  const declaredMax = positiveNumber(field, 'columnMaxWidth');
-  // 上限小于最小值是无效声明，按最小值固定
-  const max = declaredMax !== undefined && declaredMax >= min ? declaredMax : min;
-  return { min, max };
+  const range = resolveWidthRange(field);
+  return range ? { min: range.min, max: range.max } : undefined;
 }
+
 
 /**
  * 列宽提示：严格使用声明的最小/最大宽度。

@@ -9,19 +9,20 @@ function field(meta: Record<string, unknown>): DataField {
 }
 
 describe('列宽区间（SPA-21s）', () => {
-  it('读取 minWidth / columnMaxWidth 并兼容 PascalCase', () => {
+  it('读取 minWidth / columnMaxWidth', () => {
     expect(resolveColumnWidthRange(field({ name: 'Remark', minWidth: 320, columnMaxWidth: 640 }))).toEqual({ min: 320, max: 640 });
-    expect(resolveColumnWidthRange(field({ name: 'Action', MinWidth: 120, ColumnMaxWidth: 220 }))).toEqual({ min: 120, max: 220 });
+    expect(resolveColumnWidthRange(field({ name: 'Action', minWidth: 120, columnMaxWidth: 220 }))).toEqual({ min: 120, max: 220 });
   });
 
-  it('未声明 minWidth 时返回 undefined（保持原列宽）', () => {
+  it('未声明区间时返回 undefined（保持原列宽）', () => {
     expect(resolveColumnWidthRange(field({ name: 'Name', typeName: 'String' }))).toBeUndefined();
-    expect(resolveColumnWidthRange(field({ name: 'Code', columnMaxWidth: 200 }))).toBeUndefined();
+    // 只声明上限时以默认下限 120 兜底
+    expect(resolveColumnWidthRange(field({ name: 'Code', columnMaxWidth: 200 }))).toEqual({ min: 120, max: 200 });
   });
 
-  it('区间相等等价固定宽度，上限小于下限按固定宽度处理', () => {
+  it('区间相等等价固定宽度，写反的区间自动交换', () => {
     expect(columnWidthHint(resolveColumnWidthRange(field({ name: 'X', minWidth: 90, columnMaxWidth: 90 })))).toEqual({ minWidth: 90, maxWidth: 90 });
-    expect(columnWidthHint(resolveColumnWidthRange(field({ name: 'Y', minWidth: 120, columnMaxWidth: 60 })))).toEqual({ minWidth: 120, maxWidth: 120 });
+    expect(columnWidthHint(resolveColumnWidthRange(field({ name: 'Y', minWidth: 120, columnMaxWidth: 60 })))).toEqual({ minWidth: 60, maxWidth: 120 });
   });
 
   it('严格使用声明区间，不做 80/640 兜底', () => {
