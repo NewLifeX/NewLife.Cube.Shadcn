@@ -379,9 +379,9 @@ export function resolveListControl(mapping: FieldMapping): ListControl {
 // ── 格式化 ───────────────────────────────────────────────────────────
 
 /**
- * 列宽区间：`minWidth` / `columnMaxWidth`
+ * 列宽区间：`minWidth` / `maxWidth`
  *
- * 后端 `ListField.MinWidth` / `ColumnMaxWidth` 只对声明了区间的列生效；
+ * 后端 `ListField.MinWidth` / `MaxWidth` 只对声明了区间的列生效；
  * 两值相等等价于固定宽度，未声明的列保持原宽度。
  */
 export interface ColumnWidthRange {
@@ -396,7 +396,7 @@ export interface ColumnWidthRange {
  *
  * @param field 列表字段元数据
  * @returns 有效区间；未声明区间时返回 undefined（保持原列宽）
- * @example resolveColumnWidthRange({ name: 'Remark', minWidth: 320, columnMaxWidth: 640 }) // { min: 320, max: 640 }
+ * @example resolveColumnWidthRange({ name: 'Remark', minWidth: 320, maxWidth: 640 }) // { min: 320, max: 640 }
  */
 export function resolveColumnWidthRange(field: DataField): ColumnWidthRange | undefined {
   const range = resolveWidthRange(field);
