@@ -17,12 +17,19 @@
  *
  * 本文件只做纯函数解析与接口调用，不依赖 DOM，便于单测。
  */
-import { getFieldValue, getServiceBaseUrl } from '@newlifex/cube';
+import {
+  MAP_SEARCH_LIMIT,
+  getFieldValue,
+  getServiceBaseUrl,
+  isUserProvider as isUserProviderShared,
+  toMapKey,
+  toMapOption as toMapOptionShared,
+} from '@newlifex/cube';
 import api, { API_BASE, silentApi } from '@/api';
 import type { MapProvider } from '@/lib/fieldControls';
 
 /** 远程搜索建议条数 */
-export const MAP_SEARCH_PAGE_SIZE = 20;
+export const MAP_SEARCH_PAGE_SIZE = MAP_SEARCH_LIMIT;
 
 /** 已知归属 `Cube` 区域的实体（后端未下发 area 时的兜底表）；键为小写，值为规范实体名 */
 const CUBE_AREA_ENTITIES: Record<string, string> = { area: 'Area', cronjob: 'CronJob', applog: 'AppLog', chat: 'Chat' };
@@ -43,9 +50,16 @@ export interface MapOption {
   label: string;
 }
 
-/** 是否为用户实体（走专用模糊检索接口） */
+/**
+ * 是否为用户实体（走专用模糊检索接口）。
+ *
+ * 判定已上收到 `@newlifex/cube`，各皮肤同一口径。
+ *
+ * @param provider 关联表信息
+ * @returns 用户实体返回 true
+ */
 export function isUserProvider(provider?: MapProvider): boolean {
-  return (provider?.entity ?? '').trim().toLowerCase() === 'user';
+  return isUserProviderShared(provider);
 }
 
 /**
@@ -102,7 +116,7 @@ function rowsOf(body: unknown): Record<string, unknown>[] {
 /**
  * 后端关联行 → 下拉选项。
  *
- * 键取值按 `mapProvider.key`，显示值按 `mapProvider.display`；显示缺失时退回常见名称字段或键本身。
+ * 键与显示字段的归一走共享包；本皮肤额外认 `title` 作为显示字段的兜底。
  *
  * @param provider 关联表信息
  * @param raw 后端行（兼容 PascalCase / camelCase）
@@ -113,16 +127,12 @@ export function toMapOption(provider: MapProvider, raw: unknown): MapOption | nu
   const keyValue = getFieldValue(row, provider.key);
   if (keyValue === undefined || keyValue === null || keyValue === '') return null;
 
-  const label =
-    textOf(row, provider.display) ??
-    textOf(row, 'displayName') ??
-    textOf(row, 'name') ??
-    textOf(row, 'title') ??
-    String(keyValue);
+  const one = toMapOptionShared(provider, row);
+  if (one) return { value: one.value, label: one.label || textOf(row, 'title') || String(toMapKey(keyValue)) };
 
-  const num = Number(keyValue);
-  const value = Number.isFinite(num) && String(keyValue).trim() !== '' ? num : String(keyValue);
-  return { value, label };
+  const value = toMapKey(keyValue);
+  if (value === undefined) return null;
+  return { value, label: textOf(row, 'title') ?? String(value) };
 }
 
 /**
