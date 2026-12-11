@@ -256,6 +256,15 @@ export default function Login() {
     window.location.href = `/Sso/Login/${provider}?source=front-end&redirect_uri=${encodeURIComponent(target)}`;
   };
 
+  // 多租户：后端已用 EnableTenant && LoginShowTenant 合成该开关，解析到租户时提示
+  const tenantTip =
+    config?.loginShowTenant && config?.tenantName ? t('正在登录：{{name}}', { name: config.tenantName }) : '';
+  const tenantBox = tenantTip ? (
+    <div className="mb-4 rounded-md border border-border bg-muted/40 p-3 text-sm" data-testid="login-tenant">
+      {tenantTip}
+    </div>
+  ) : null;
+
   const errorBox = error ? (
     <div className="mb-4 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive" data-testid="login-error">
       {error}
@@ -333,6 +342,8 @@ export default function Login() {
           </p>
         </div>
 
+        {tenantBox}
+        
         {errorBox}
 
         {hasTabs ? (

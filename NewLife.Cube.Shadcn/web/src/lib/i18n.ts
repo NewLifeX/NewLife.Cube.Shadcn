@@ -348,6 +348,7 @@ const en: Record<string, string> = {
   当前用户: 'Current user',
   快捷入口: 'Quick links',
   登录日志: 'Login logs',
+ '正在登录：{{name}}': 'Signing in to: {{name}}',
   租户: 'Tenant',
   '切换到租户 {0}': 'Switch to tenant {0}',
   管理后台: 'Admin console',
