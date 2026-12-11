@@ -257,8 +257,11 @@ export default function Login() {
   };
 
   // 多租户：后端已用 EnableTenant && LoginShowTenant 合成该开关，解析到租户时提示
-  const tenantTip =
-    config?.loginShowTenant && config?.tenantName ? t('正在登录：{{name}}', { name: config.tenantName }) : '';
+  // 共享包 LoginConfig 类型尚未含租户字段，按后端契约断言
+  const tenantCfg = config as (typeof config & { loginShowTenant?: boolean; tenantName?: string | null }) | null;
+  const tenantTip = tenantCfg?.loginShowTenant && tenantCfg.tenantName
+    ? t('正在登录：{{name}}', { name: tenantCfg.tenantName })
+    : '';
   const tenantBox = tenantTip ? (
     <div className="mb-4 rounded-md border border-border bg-muted/40 p-3 text-sm" data-testid="login-tenant">
       {tenantTip}
