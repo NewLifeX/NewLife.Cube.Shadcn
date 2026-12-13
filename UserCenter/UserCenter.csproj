@@ -1,6 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
+    <!-- 本地联调：UseLocalNewLifeSource=true 时用同级 NewLife.Cube 源码项目替代 NuGet 包；默认仍走 NuGet 包 -->
+    <NewLifeSourceRoot Condition="'$(NewLifeSourceRoot)' == ''">$(MSBuildProjectDirectory)\..</NewLifeSourceRoot>
+    <!-- 关闭 NuGet 审计：restore 查询漏洞库在网络慢时会导致长时间超时 -->
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <!-- 本地联调开关：复制 local.props.example 为 local.props 后自动生效；该文件不入库 -->
+  <Import Project="$(MSBuildProjectDirectory)\..\local.props" Condition="Exists('$(MSBuildProjectDirectory)\..\local.props')" />
+
+  <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyTitle>新生命用户中心（Shadcn 皮肤）</AssemblyTitle>
     <Description>基于第三代魔方（API 前后端分离）的新生命用户中心，使用 Shadcn 皮肤。统一身份、角色菜单权限、OAuth/SSO、多租户与安全审计，内置示例业务（学校）与控件演示区域，引用本仓皮肤项目即可运行。</Description>
