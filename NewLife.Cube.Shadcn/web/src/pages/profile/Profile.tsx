@@ -17,6 +17,7 @@ import { useUserStore } from '@/stores/user';
 import { toast } from '@/lib/toast';
 import api from '@/api';
 import TenantSummary from './TenantSummary';
+import UserNav from '@/components/UserNav';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -127,6 +128,7 @@ export default function Profile() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
+      <UserNav />
       {/* 页面标题（对齐设计稿 account 页头） */}
       <div>
         <h1 className="text-xl font-semibold tracking-tight">{t('个人中心')}</h1>

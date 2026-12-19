@@ -17,6 +17,7 @@ import FileManager from './pages/admin/FileManager';
 import OpsTools from './pages/admin/OpsTools';
 import TenantMembers from './pages/admin/TenantMembers';
 import AuditLogs from './pages/admin/AuditLogs';
+import UserDetail from './pages/admin/UserDetail';
 import { ForbiddenPage, NotFoundPage, OfflinePage, RateLimitedPage, ServerErrorPage, useRetryAfter } from './pages/status/StatusPages';
 import Toaster from './components/ui/toaster';
 import { useAppStore } from './stores/app';
@@ -51,6 +52,8 @@ export default function App() {
           <Route path="admin/ops" element={<OpsTools />} />
           <Route path="admin/tenant-members" element={<TenantMembers />} />
           <Route path="admin/audit-logs" element={<AuditLogs />} />
+          <Route path="Admin/User/Detail" element={<UserDetail />} />
+          <Route path="Admin/User/Detail/:id" element={<UserDetail />} />
           <Route path="403" element={<ForbiddenPage />} />
           <Route path="404" element={<NotFoundPage />} />
           <Route path="429" element={<RateLimitedRoute />} />
@@ -63,4 +66,3 @@ export default function App() {
     </div>
   );
 }
-

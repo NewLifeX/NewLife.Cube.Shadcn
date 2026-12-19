@@ -16,6 +16,7 @@ import { useT } from '@/stores/app';
 import { logoutAndRedirect, useUserStore } from '@/stores/user';
 import { toast } from '@/lib/toast';
 import api from '@/api';
+import UserNav from '@/components/UserNav';
 
 type Panel = 'Mail' | 'Sms' | null;
 
@@ -176,6 +177,7 @@ export default function ProfileSecurity() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
+      <UserNav />
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold">{t('安全中心')}</h1>
         <Button variant="outline" size="sm" onClick={() => navigate('/profile')}>{t('个人中心')}</Button>

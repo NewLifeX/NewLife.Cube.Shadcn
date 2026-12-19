@@ -20,6 +20,7 @@ import {
 } from '@/lib/tenants';
 import { useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
+import UserNav from '@/components/UserNav';
 
 export default function ProfileTenants() {
   const navigate = useNavigate();
@@ -69,6 +70,7 @@ export default function ProfileTenants() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4" data-testid="tenant-page">
+      <UserNav />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t('我的租户')}</h1>

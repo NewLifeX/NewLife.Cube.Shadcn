@@ -263,3 +263,188 @@
 .form-required-hint {
   margin-right: auto;
 }
+
+/* ==== UserNav（本人账户 / 系统管理员查看用户）==== */
+.cube-user-nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-sizing: border-box;
+  margin-bottom: 0.75rem;
+}
+.cube-user-nav__track {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 2px 4px;
+  scroll-padding-inline: 8px;
+}
+.cube-user-nav__track::-webkit-scrollbar {
+  display: none;
+}
+.cube-user-nav__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: calc(var(--radius-md) - 2px);
+  font-size: 13px;
+  line-height: 1;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.cube-user-nav__item:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.cube-user-nav__item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.cube-user-nav__item.is-active {
+  background: color-mix(in oklab, var(--primary) 9%, transparent);
+  color: var(--primary);
+  font-weight: 600;
+}
+.cube-user-nav__item.is-active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+.cube-user-nav__item svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.cube-user-nav__target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
+  height: 30px;
+  padding: 0 10px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--foreground);
+  font-size: 12px;
+  box-sizing: border-box;
+}
+.cube-user-nav__target svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--primary);
+}
+.cube-user-nav__target-label {
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.cube-user-nav__target-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.cube-user-nav__divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+}
+.cube-user-nav.has-right::after,
+.cube-user-nav.has-left::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 28px;
+  pointer-events: none;
+  z-index: 1;
+}
+.cube-user-nav.has-right::after {
+  right: 1px;
+  border-radius: 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0;
+  background: linear-gradient(to right, transparent, var(--card) 82%);
+}
+.cube-user-nav.has-left::before {
+  left: 1px;
+  border-radius: calc(var(--radius-md) - 1px) 0 0 calc(var(--radius-md) - 1px);
+  background: linear-gradient(to left, transparent, var(--card) 82%);
+}
+.cube-user-nav.is-loading .cube-user-nav__track {
+  gap: 8px;
+  align-items: center;
+  padding: 4px 10px;
+}
+.cube-user-nav__bone {
+  flex: none;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--muted);
+  animation: user-nav-bone-pulse 1.4s ease-in-out infinite;
+}
+@keyframes user-nav-bone-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (max-width: 767px) {
+  .cube-user-nav__item {
+    padding: 0 12px;
+  }
+  .cube-user-nav__target {
+    max-width: 132px;
+  }
+  .cube-user-nav__target-label {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cube-user-nav__bone {
+    animation: none;
+  }
+  .cube-user-nav__item {
+    transition: none;
+  }
+}
+:dir(rtl) .cube-user-nav.has-right::after {
+  right: auto;
+  left: 1px;
+  border-radius: calc(var(--radius-md) - 1px) 0 0 calc(var(--radius-md) - 1px);
+  background: linear-gradient(to left, transparent, var(--card) 82%);
+}
+:dir(rtl) .cube-user-nav.has-left::before {
+  left: auto;
+  right: 1px;
+  border-radius: 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0;
+  background: linear-gradient(to right, transparent, var(--card) 82%);
+}

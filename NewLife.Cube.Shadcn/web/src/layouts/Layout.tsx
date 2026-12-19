@@ -24,11 +24,13 @@ import { resolveMenuTitle, useMenuStore, type FlatMenuItem } from '@/stores/menu
 import { resolveMenuIcon } from '@/lib/icons';
 import MenuSearch from '@/components/MenuSearch';
 import NotifyBell from '@/components/notify/NotifyBell';
+import UserNav from '@/components/UserNav';
 import AiAssistant from '@/components/ai/AiAssistant';
 import api from '@/api';
 import { LANGUAGES } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import { isTenantSwitchBusy, isUnauthorizedError, tenantErrorMessage } from '@/lib/tenants';
+import { matchAdminUserPath } from '@/lib/userNav';
 import {
   closeAllTabs, closeOtherTabs, closeTab, createTab, isHomePath, openTab, shouldAutoCollapseSidebar, type TabItem,
 } from '@newlifex/cube';
@@ -554,6 +556,7 @@ export default function Layout() {
         {/* 内容：2K/4K 居中限宽，手机内边距收窄 */}
         <main className="flex-1 overflow-auto p-2 md:p-4">
           <div className="mx-auto w-full max-w-[1680px] 2xl:max-w-[1800px]">
+            {matchAdminUserPath(location.pathname) ? <UserNav /> : null}
             <Outlet />
           </div>
         </main>
