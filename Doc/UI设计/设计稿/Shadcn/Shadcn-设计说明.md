@@ -8,6 +8,8 @@
 
 > **版本更新（2026-12-04）**：仓库已升级 tailwindcss/@tailwindcss/vite **4.3.5**、@tanstack/react-table **9.3.1**、lucide-react **1.87.0**、react/react-dom **19.3.1**、vite **8.4.1**、@vitejs/plugin-react **6.3.1**、TypeScript **6.0.3**、echarts **6.1.0**、vitest **5.1.2**；Radix 全系同主版本内更新。设计稿 Tailwind CDN 固定为 4.3.5，src/index.css 设计令牌未改。pnpm build 与 19 个单测通过。
 
+> **版本更新（2026-12-20）**：新增第十屏「用户导航」（`#screen-usernav`），完整定义本人账户（资料 / 账号安全 / 我的租户）与系统管理员查看用户（资料详情 / 关联账号 / 令牌 / OAuth 日志 / 操作日志 / 通知记录）两种上下文；设计稿改为离线单文件：Tailwind 4 浏览器版与 ECharts 6.1.0 本地内联，不发起外部请求。
+
 ## 1. 概述与定位
 
 Shadcn 是魔方第三代 SPA 皮肤的 React 实现，视觉方向是 **shadcn/ui 新中性风**：zinc 灰阶、细边框、弱阴影、充足留白，控件圆角 8px、卡片 10px，主色直接沿用仓库 `--primary`（浅色近黑 / 深色近白）。设计稿的目标不是“再画一套好看的页面”，而是把当前实现最缺的骨架补成可逐项落地的规格。
@@ -64,12 +66,12 @@ Shadcn 是魔方第三代 SPA 皮肤的 React 实现，视觉方向是 **shadcn/
 | 共享包 | @newlifex/cube | **0.2.0** | `PageLogic`、`AuthLogic`、`createTab`、`resolve*`、`@newlifex/cube/i18n` |
 | 构建 | Vite + TypeScript | Vite 6.4.3 / TS 5.7 | 设计稿不构建，生产仍走 `pnpm build` |
 
-设计稿固定 CDN：
+设计稿离线内联（2026-12-20 起没有外链，不请求 CDN）：
 
-- `https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4`
-- `https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js`
+- `@tailwindcss/browser@4.3.5` 的评审期工具类与 preflight 已内联到 HTML；
+- `echarts@6.1.0` 已内联到 HTML（生产仓库仍用 `echarts ^5.6.0`，配置兼容）。
 
-> 生产不得引用浏览器版 Tailwind；它只是一个评审用 CDN。所有组件样式最终落到 `index.css` 的语义令牌与 Tailwind 工具类上。
+> 生产不得引用浏览器版 Tailwind；它只用于评审。所有组件样式最终落到 `index.css` 的语义令牌与 Tailwind 工具类上。
 
 ## 3. 设计令牌
 
@@ -120,7 +122,7 @@ Shadcn 是魔方第三代 SPA 皮肤的 React 实现，视觉方向是 **shadcn/
 
 仓库 `index.css` 里 `--destructive-foreground` 是红色（与 `--destructive` 同值），直接用 `bg-destructive text-destructive-foreground` 会出现红底红字。设计稿保留该令牌原值以对齐仓库，同时新增 `--danger-on: oklch(0.985 0 0)` 专用于实底危险按钮。**建议落地时把 `--destructive-foreground` 改为白色**，并全局回归危险按钮与 badge；这是一次有意的对比度修正，不影响其它令牌。
 
-## 4. 九屏说明
+## 4. 屏说明（十屏）
 
 ### 4.1 登录与账号（`#screen-login`）
 
@@ -218,6 +220,81 @@ Shadcn 是魔方第三代 SPA 皮肤的 React 实现，视觉方向是 **shadcn/
 - 全局反馈：成功/警告/失败 toast。
 - 权限按钮矩阵：有权限渲染、无权限不渲染。
 - 危险确认：删除 3 用户、清空表输入表名、退出所有设备。
+
+### 4.10 用户导航 UserNav（`#screen-usernav`，2026-12-20 增补）
+
+**目标**：在页签条与页面头之间提供一条单行、可横滚、键盘可达的用户导航，覆盖“本人账户”与“系统管理员查看某个用户”两个互斥上下文。
+
+**入口位置与尺寸**
+
+- 入口在布局多标签条（40px）下方 8px、页面标题/主内容上方 12px；与主内容同宽（沿用 `max-w` 内容列），桌面左右 16px（`p-4`），窄屏 8px（`p-2`）；不放进顶栏用户菜单，不占侧栏。
+- 单行最小高 44px；项最小高 40px，左右内边距 14px（窄屏 12px），项间距 4px；容器 8px 圆角（`--radius-md`）+ 1px `--border`，不吸顶、不遮挡内容。
+- 两种上下文互斥：同一时间只显示一条，不叠加两份导航。
+
+**上下文 A：本人账户**
+
+| 项 | 路由 | 显示 / 激活 |
+| --- | --- | --- |
+| 资料 | `/profile` | 始终显示；`/profile` 激活 |
+| 账号安全 | `/profile/security` | 始终显示；`/profile/security` 激活 |
+| 我的租户 | `/profile/tenants` | 仅 `userInfo.enableTenant === true` 时显示；已在 `/profile/tenants` 时即使开关短暂为假也保留，避免刷新闪烁 |
+
+**上下文 B：系统管理员查看某个用户**
+
+显示条件：`userInfo.isSystemAdmin === true`（必须严格等于 true；无此字段按无权限），且当前路径属于下列用户相关路径并解析到正整数目标。
+
+| 项 | 链接 | 激活路径 |
+| --- | --- | --- |
+| 资料详情 | `/Admin/User/Detail?Id={id}` | `/Admin/User/Detail`、`/Admin/User/Edit`（Edit 激活资料） |
+| 关联账号 | `/Admin/UserConnect?userId={id}` | `/Admin/UserConnect` |
+| 令牌 | `/Admin/UserToken?userId={id}` | `/Admin/UserToken` |
+| OAuth 日志 | `/Admin/OAuthLog?userId={id}` | `/Admin/OAuthLog` |
+| 操作日志 | `/Admin/Log?userId={id}` | `/Admin/Log` |
+| 通知记录 | `/Admin/NotificationRecord?userId={id}&channel=InApp` | `/Admin/NotificationRecord` |
+
+- 目标 id 解析顺序：路由参数（`/Admin/User/Detail/:id`、`/Admin/User/Edit/:id`）→ `userId` → `Id`/`id`（仅 Detail/Edit 接受这一级）。仅接受正整数（`/^[1-9]\d*$/`），0、负数、小数、`abc`、空串一律视为无目标。
+- 非系统管理员永远不能通过 `?userId=` 生成指向他人的导航；无关页面不显示。切换只保留目标 id 与目标页固定参数（例如通知的 `channel=InApp`），不继承来源页的筛选、`tenantId` 等无关查询参数，防止跨用户串数据。
+- 链接必须是 React Router 的 `Link` / `NavLink`（站内跳转不整页刷新）。刷新当前页后 URL 保留目标 id，导航与高亮保持可用。
+- 目标摘要显示“查看用户 · 用户 #1024”：**不为显示姓名调用用户详情接口**，不读取敏感字段，不写 localStorage。若页面已有获准展示的用户名可增强显示，最多 144px、单行省略并保留 `title` 全文；名称缺失、加载失败或目标不存在时一律回退“用户 #{id}”，不阻塞导航。
+
+**状态、溢出与移动端**
+
+- 加载：`userInfo` 未就绪时显示 44px 等高三格骨架（`aria-busy="true"`），身份就绪后才决定显示本人 / 管理员 / 不显示；高度不变，不抖动。
+- 无权限、无目标、目标非法、无关页面：整条不渲染且不保留 44px 占位（没有空框）。
+- 横向溢出：仅 `.cube-user-nav__track` 设 `overflow-x: auto`、隐藏滚动条、`scroll-padding-inline: 8px`；容器左右渐隐 28px，依据 `has-left` / `has-right` 状态随滚动与 ResizeObserver 切换，端点自动消失，不占布局宽度、不拦截点击。
+- 移动端 390：同一单行结构，项高 40px（建议 44px）、左右 12px 内边距；目标摘要最多 132px 并隐藏“查看用户”字样；外层 `min-w-0 max-w-full`，320 宽也可横滚，页面级 `scrollWidth` 必须等于视口宽度。RTL 使用逻辑属性，渐隐镜像。
+- 长用户名：摘要 `text-overflow: ellipsis` + `title`，不换行；不因长名字把六项导航挤走。
+
+**键盘与 ARIA**
+
+- `<nav aria-label="用户导航">`（管理员上下文 aria-label 含目标用户 #id）；每项为真实链接，Tab 顺序与视觉顺序一致，Enter 可激活；当前项 `aria-current="page"`；装饰图标 `aria-hidden="true"`。
+- `:focus-visible` 2px `--ring` 外描边 + 2px 偏移，不得移除 outline；hover 仅作辅助，不替代焦点可见。
+- 点击区域为整项 40px 高 + 14px 水平内边距，视觉底部指示条只是状态提示，不缩小命中区域。
+
+**主题令牌映射（仅用本皮肤已有令牌）**
+
+| 用途 | 令牌 |
+| --- | --- |
+| 激活底色 / 文字 / 底部 2px 指示条 | `color-mix(in oklab, var(--primary) 9%, transparent)` / `--primary` |
+| 悬停底色 | `--accent` |
+| 容器 / 边框 / 圆角 | `--card` / `--border` / `--radius-md` |
+| 文字层级 | `--foreground`（激活、目标名）、`--muted-foreground`（项、标签） |
+| 骨架 / 焦点 | `--muted` / `--ring`；`prefers-reduced-motion` 下关闭骨架脉冲 |
+| 渐隐 | 由 `--card` 到 transparent 的渐变，不新增硬编码色值 |
+
+**保留 / 改进 / 新增**
+
+- 保留：`/profile`、`/profile/security`、`/profile/tenants` 页面与顶栏用户菜单；Radix + Tailwind 的令牌与圆角；现有 G-01 / G-02 / G-03 与 401/403/429 处理。
+- 改进：把散落在头像下拉里的三项提升为页内一级导航；统一 44px 高、项 40px、8px / 12px 页间距与 `--ring` 焦点环；hover、激活、焦点、骨架全部映射到现有令牌；移动端只在条内横滚。
+- 新增：`UserNav` 组件及上下文判定（本人 / 管理员 / 不显示）、管理员六项上下文与“用户 #id”摘要、状态矩阵、横滚渐隐、键盘/ARIA 规格，以及离线可打开的设计稿（内联 Tailwind 4 浏览器版、ECharts 6.1.0，无外链请求）。
+
+**验收点**
+
+1. 1440 与 390 宽度下导航单行显示，页面级无横向溢出；无外部资源请求、无 console error。
+2. 本人从资料 → 账号安全 → 我的租户切换，激活态与地址一致；`enableTenant=false` 时不出现我的租户，已在租户页时不闪烁。
+3. 系统管理员从 `/Admin/User/Detail?Id=…` 依次进入六个用户页，目标 id 不变、页面加载正常、刷新后仍可用、`/Admin/User/Edit` 激活资料详情。
+4. 非系统管理员（含缺少 `isSystemAdmin` 字段）带 `?userId=` 不显示导航；无关页面、无目标、非法目标不渲染且不占高度。
+5. Tab 可达、Enter 有效、`aria-current` 正确、`:focus-visible` 可见；390 / 320 宽仅条内横滚，项可点高度 ≥ 40px。
 
 ## 5. 落地映射
 
@@ -332,14 +409,15 @@ web/src/pages/admin/Unsupported.tsx          # H-07
 
 ### 7.1 设计稿自检（已执行）
 
-- [x] `<section class="screen">` 开闭各 9 个；9 个 id：`screen-login|shell|list|form|workbench|notify|account|admin|status`。
-- [x] `.spec-bar` 9 个，每屏首都有功能编号 + 标题 + 用途。
-- [x] 无重复 id（192 个 id 去重校验通过）。
+- [x] `<section class="screen">` 开闭各 10 个；10 个 id：`screen-login|shell|list|form|workbench|notify|account|admin|status|usernav`。
+- [x] `.spec-bar` 10 个，每屏首都有功能编号 + 标题 + 用途。
+- [x] 无重复 id（195 个 id 去重校验通过）。
 - [x] `lorem` / `TODO` 计数 0；无占位符。
 - [x] 所有 `href="#..."` 锚点均存在；无失效相对链接。
 - [x] 图标按钮均有 `aria-label` / 文本；`img` 均无缺失 alt（本稿全部使用内联 SVG）。
 - [x] 1440 / 390 视口无横向溢出、无控制台错误；2560 内容不畸形（按设计横向滚动）。
-- [x] 明暗切换、9 屏切换、`#screen-*` 刷新恢复、Ctrl K、弹窗 Esc、标签关闭、开关、图表渲染均可用。
+- [x] 明暗切换、10 屏切换、`#screen-*` 刷新恢复、Ctrl K、弹窗 Esc、标签关闭、开关、图表渲染均可用。
+- [x] 离线 `file://` 打开 `#screen-usernav`：1440 / 390 视图无页面级横向溢出、无 console error；切换本人账户 / 管理员上下文后激活项为“关联账号”，`aria-current="page"` 正确；0 个外链 `src` / `href`，无外部请求。
 - [x] ECharts 工作台监控与列表图表均渲染出 canvas。
 
 ### 7.2 功能覆盖验收（按屏）
