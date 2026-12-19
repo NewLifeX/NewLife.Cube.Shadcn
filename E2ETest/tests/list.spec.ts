@@ -11,7 +11,8 @@ test.describe('实体列表与表单', () => {
   });
 
   test('列表展示真实数据与分页统计', async ({ page }) => {
-    await expect(page.getByRole('cell', { name: '管理员', exact: true }).first()).toBeVisible();
+    // 累计测试数据会超过一页，admin 不一定在第一页；首行与分页统计必须可见
+    await expect(page.getByTestId('data-table').locator('tbody tr').first()).toBeVisible();
     await expect(page.getByText(/共 \d+ 条/).first()).toBeVisible();
     await expect(page.getByTestId('add-button')).toBeVisible();
   });
