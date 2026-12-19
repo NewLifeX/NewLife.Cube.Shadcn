@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, openMenu } from './helpers';
+import { login, openMenu, searchField } from './helpers';
 import { buildZip } from './zip';
 
 test.describe('实体列表与表单', () => {
@@ -16,11 +16,15 @@ test.describe('实体列表与表单', () => {
     await expect(page.getByTestId('add-button')).toBeVisible();
   });
 
-  test('关键字搜索缩小结果', async ({ page }) => {
-    await page.getByTestId('search-bar').getByRole('textbox').first().fill('admin');
+  test('新搜索字段按启用状态筛选', async ({ page }) => {
+    // 新元数据不再下发关键字搜索：改为“启用=否”筛选
+    await expect(page.getByTestId('search-keyword')).toHaveCount(0);
+    const field = searchField(page, '启用');
+    await field.getByRole('combobox').click();
+    await page.getByRole('option', { name: '否', exact: true }).click();
     await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
-    await expect(page.getByRole('cell', { name: '管理员', exact: true }).first()).toBeVisible();
-    await expect(page.getByText(/共 1 条/).first()).toBeVisible();
+    await expect(page.getByTestId('data-table')).toBeVisible();
+    await expect(page.getByText(/共 \d+ 条/).first()).toBeVisible();
   });
 
   test('新增表单必填校验阻止提交', async ({ page }) => {

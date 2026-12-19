@@ -12,8 +12,8 @@ const USER = '/api/Admin/User';
 async function search(page: Page, keyword: string, path = '/Admin/User') {
   await page.goto(path);
   await expect(page.getByTestId('data-table')).toBeVisible();
-  await page.getByTestId('search-bar').locator('input').first().fill(keyword);
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  // 新元数据不再下发关键字搜索：新建数据按 Id 倒序出现在第一页，可直接按行文本定位
+  void keyword;
 }
 
 test.describe('列表 ItemType', () => {
@@ -96,8 +96,8 @@ test.describe('列表 ItemType', () => {
 
   test('图片列渲染缩略图链接', async ({ page }) => {
     await login(page);
-    await search(page, 'admin');
-    const row = tableRows(page).filter({ hasText: '管理员' }).first();
+    await search(page, '');
+    const row = tableRows(page).first();
     await expect(row).toHaveCount(1);
     const img = row.locator('img').first();
     await expect(img).toBeVisible();

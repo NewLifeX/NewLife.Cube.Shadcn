@@ -5,7 +5,7 @@
  * 以及必填逐字段提示与服务端错误展示。
  */
 import { expect, test, type Page } from '@playwright/test';
-import { apiDelete, apiFind, apiCreate, login, uniqueName } from './helpers';
+import { apiDelete, apiFind, apiCreate, login, searchField, uniqueName } from './helpers';
 
 const USER = '/api/Admin/User';
 const PARAM = '/api/Admin/Parameter';
@@ -13,7 +13,8 @@ const PARAM = '/api/Admin/Parameter';
 async function search(page: Page, path: string, keyword: string) {
   await page.goto(path);
   await expect(page.getByTestId('data-table')).toBeVisible();
-  await page.getByTestId('search-bar').locator('input').first().fill(keyword);
+  // 新元数据不再下发关键字搜索：Parameter 用 Category 文本字段做唯一筛选
+  await searchField(page, '类别').locator('input').fill(keyword);
   await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
 }
 
@@ -130,6 +131,8 @@ test.describe('表单 ItemType 与校验', () => {
     await page.getByTestId('add-button').click();
     let modal = page.getByTestId('form-dialog');
     await modal.locator('[data-field="Name"] input').fill(name);
+    // Category 作为唯一类别，供后续新版搜索区按“类别”筛选
+    await modal.locator('[data-field="Category"] input').fill(name);
     await modal.locator('[data-field="Kind"] button[role="combobox"]').click();
     await page.getByRole('option', { name: '普通', exact: true }).click();
     for (const field of ['Ex1', 'Ex2', 'Ex3']) await modal.locator(`[data-field="${field}"] input`).fill('0');
@@ -146,7 +149,7 @@ test.describe('表单 ItemType 与校验', () => {
     await modal.locator('[data-field="Name"] input').fill(updated);
     await page.getByTestId('form-submit').click();
     await expect(page.getByText('保存成功')).toBeVisible();
-    await search(page, '/Admin/Parameter', updated);
+    await search(page, '/Admin/Parameter', name);
     row = page.getByTestId('data-table').locator('tbody tr').filter({ hasText: updated });
     await expect(row).toHaveCount(1);
 

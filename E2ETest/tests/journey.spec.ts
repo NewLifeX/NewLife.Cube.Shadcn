@@ -5,7 +5,7 @@
  * 通知 → 个人中心/安全中心 → 退出登录。每一步都校验真实数据或请求。
  */
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN } from './helpers';
+import { ADMIN, searchField } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -42,11 +42,6 @@ async function findUsers(page: Page, keyword: string) {
   const res = await page.request.get(USER, { params: { pageIndex: 0, pageSize: 50, q: keyword } });
   const json = await res.json();
   return (json.data ?? []) as Array<Record<string, unknown>>;
-}
-
-async function search(page: Page, keyword: string) {
-  await page.getByTestId('search-bar').locator('input').first().fill(keyword);
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
 }
 
 async function cleanup(page: Page, names: string[], notification?: string) {
@@ -118,7 +113,7 @@ test('《皮肤功能清单》§6.4 手工冒烟全链路', async ({ page }) => 
       expect(before).toBeGreaterThan(0);
     });
 
-    await test.step('5. 关键字搜索请求携带 q 且结果收窄', async () => {
+    await test.step('5. 使用新搜索字段按启用状态过滤，结果收窄后可重置', async () => {
       const first = await createUser(page, `${prefix}-a`);
       const second = await createUser(page, `${prefix}-b`);
       created.push(`${prefix}-a`, `${prefix}-b`);
@@ -129,22 +124,29 @@ test('《皮肤功能清单》§6.4 手工冒烟全链路', async ({ page }) => 
       await expect(page.getByTestId('data-table')).toBeVisible();
       await expect.poll(async () => Number((await totalText(page).innerText()).replace(/\D/g, '')), { timeout: 15_000 }).toBeGreaterThan(2);
 
+      // 新元数据不再下发关键字搜索：新建用户按 Id 倒序出现在第一页
+      await expect(dataRows(page).filter({ hasText: `${prefix}-a` })).toHaveCount(1);
+      await expect(dataRows(page).filter({ hasText: `${prefix}-b` })).toHaveCount(1);
+
+      const field = searchField(page, '启用');
+      await field.getByRole('combobox').click();
+      await page.getByRole('option', { name: '否', exact: true }).click();
       const requestPromise = page.waitForRequest((req) => {
-        if (!req.url().includes('/api/Admin/User')) return false;
+        if (!req.url().includes('/api/Admin/User?')) return false;
         try {
-          return new URL(req.url()).searchParams.get('q') === prefix;
+          return /[?&]enable=/i.test(req.url());
         } catch {
           return false;
         }
       });
-      await search(page, prefix);
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
       const request = await requestPromise;
-      expect(new URL(request.url()).searchParams.get('q')).toBe(prefix);
-
-      await expect(page.getByText('共 2 条').first()).toBeVisible();
-      await expect(dataRows(page)).toHaveCount(2);
+      const enableParam = [...new URL(request.url()).searchParams.entries()].find(([key]) => key.toLowerCase() === 'enable')?.[1];
+      expect(enableParam?.toLowerCase()).toBe('false');
+      // 新建用户是启用状态，不在停用结果中
+      await expect(dataRows(page).filter({ hasText: `${prefix}-a` })).toHaveCount(0);
+      await page.getByTestId('search-bar').getByRole('button', { name: '重置' }).click();
       await expect(dataRows(page).filter({ hasText: `${prefix}-a` })).toHaveCount(1);
-      await expect(dataRows(page).filter({ hasText: `${prefix}-b` })).toHaveCount(1);
     });
 
     await test.step('6. 只填必填新增用户，列表与接口均可查到', async () => {
@@ -160,7 +162,6 @@ test('《皮肤功能清单》§6.4 手工冒烟全链路', async ({ page }) => 
       await page.getByTestId('form-submit').click();
       await expect(dialog).toHaveCount(0, { timeout: 15_000 });
 
-      await search(page, name);
       await expect(dataRows(page).filter({ hasText: name })).toHaveCount(1);
       const rows = await findUsers(page, name);
       expect(rows.some((row) => row.name === name)).toBe(true);
@@ -177,7 +178,7 @@ test('《皮肤功能清单》§6.4 手工冒烟全链路', async ({ page }) => 
       const url = new URL(request.url());
       expect(url.pathname).toBe('/api/Admin/User/export');
       expect(url.searchParams.get('format')).toBe('Csv');
-      expect(url.searchParams.get('q')).toBe(`${prefix}-ui`);
+      expect(url.searchParams.get('q')).toBeNull();
     });
 
     await test.step('8. 通知铃铛展示未读数并可打开下拉', async () => {

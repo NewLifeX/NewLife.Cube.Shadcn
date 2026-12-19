@@ -5,7 +5,7 @@
  * 导入：Csv 真实落库；非法文件给出明确错误。
  */
 import { expect, test } from '@playwright/test';
-import { apiDelete, apiFind, login, uniqueName } from './helpers';
+import { apiDelete, apiFind, login, searchField, uniqueName } from './helpers';
 
 const USER = '/api/Admin/User';
 
@@ -23,9 +23,12 @@ test.describe('导出与导入', () => {
       await login(page);
       await page.goto('/Admin/User');
       await expect(page.getByTestId('data-table')).toBeVisible();
-      await page.getByTestId('search-bar').locator('input').first().fill('admin');
+      // 新元数据不再下发关键字搜索：用“启用=否”作为业务筛选条件，核对导出地址透传
+      const field = searchField(page, '启用');
+      await field.getByRole('combobox').click();
+      await page.getByRole('option', { name: '否', exact: true }).click();
       await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
-      await expect(page.getByText(/共 1 条/).first()).toBeVisible();
+      await expect(page.getByTestId('data-table')).toBeVisible();
 
       await page.getByRole('button', { name: '导出' }).click();
       const reqPromise = page.waitForRequest((req) => req.url().includes('/export'), { timeout: 20_000 });
@@ -37,7 +40,10 @@ test.describe('导出与导入', () => {
       const url = new URL(request.url());
       expect(url.pathname).toBe('/api/Admin/User/export');
       expect(url.searchParams.get('format')).toBe(item.key);
-      expect(url.searchParams.get('q')).toBe('admin');
+      expect(url.searchParams.get('q')).toBeNull();
+      expect(
+        [...url.searchParams.entries()].find(([key]) => key.toLowerCase() === 'enable')?.[1]?.toLowerCase(),
+      ).toBe('false');
       // 协议相对地址会被解析成主机名 admin，必须是同源单斜杠
       expect(url.host).toBe(new URL(page.url()).host);
     });

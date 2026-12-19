@@ -4,7 +4,7 @@
  * 批量启用/停用/删除、按条件删除全部，以及备份/还原/清空表的入口与二次确认。
  */
 import { expect, test, type Page } from '@playwright/test';
-import { apiCreate, apiDelete, apiFind, login, tableRows, uniqueName } from './helpers';
+import { apiCreate, apiDelete, apiFind, login, searchField, tableRows, uniqueName } from './helpers';
 
 const USER = '/api/Admin/User';
 const PARAM = '/api/Admin/Parameter';
@@ -13,15 +13,15 @@ async function createUser(page: Page, name: string, enable: boolean) {
   return apiCreate(page, USER, { Name: name, Password: 'admin123', DisplayName: name, Sex: 1, Enable: enable, RoleId: 3 });
 }
 
-async function createParameter(page: Page, name: string) {
-  return apiCreate(page, PARAM, { Name: name, Kind: 0, Ex1: 0, Ex2: 0, Ex3: 0 });
+async function createParameter(page: Page, name: string, category?: string) {
+  return apiCreate(page, PARAM, { Name: name, ...(category ? { Category: category } : {}), Kind: 0, Ex1: 0, Ex2: 0, Ex3: 0 });
 }
 
 async function searchUsers(page: Page, keyword: string) {
   await page.goto('/Admin/User');
   await expect(page.getByTestId('data-table')).toBeVisible();
-  await page.getByTestId('search-bar').locator('input').first().fill(keyword);
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  // 新元数据不再下发关键字搜索：新建用户按 Id 倒序出现在第一页，可直接按行文本定位
+  void keyword;
 }
 
 async function expectEnable(page: Page, ids: Array<unknown>, enable: boolean) {
@@ -77,8 +77,7 @@ test.describe('批量与开发操作', () => {
     try {
       await page.goto('/Admin/Parameter');
       await expect(page.getByTestId('data-table')).toBeVisible();
-      await page.getByTestId('search-bar').locator('input').first().fill(prefix);
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      // 新建参数按 Id 倒序出现在第一页，不再依赖关键字搜索
       const rows = tableRows(page).filter({ hasText: prefix });
       await expect(rows).toHaveCount(2);
       await rows.nth(0).getByRole('checkbox').check();
@@ -100,10 +99,14 @@ test.describe('批量与开发操作', () => {
   test('按查询条件删除全部', async ({ page }) => {
     await login(page);
     const prefix = uniqueName('e2e6-dall');
-    await createUser(page, `${prefix}-a`, true);
-    await createUser(page, `${prefix}-b`, true);
+    // 新元数据不再下发关键字搜索；改用 Parameter 的唯一 Category 作为筛选条件
+    await createParameter(page, `${prefix}-a`, prefix);
+    await createParameter(page, `${prefix}-b`, prefix);
     try {
-      await searchUsers(page, prefix);
+      await page.goto('/Admin/Parameter');
+      await expect(page.getByTestId('data-table')).toBeVisible();
+      await searchField(page, '类别').locator('input').fill(prefix);
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
       await expect(tableRows(page).filter({ hasText: prefix })).toHaveCount(2);
 
       await page.getByRole('button', { name: /高级/ }).click();
@@ -113,9 +116,9 @@ test.describe('批量与开发操作', () => {
       await dialog.getByRole('button', { name: '删除', exact: true }).click();
       await expect(page.getByText('删除成功').first()).toBeVisible();
       await expect(tableRows(page).filter({ hasText: prefix })).toHaveCount(0);
-      expect(await apiFind(page, USER, prefix)).toHaveLength(0);
+      expect(await apiFind(page, PARAM, prefix)).toHaveLength(0);
     } finally {
-      for (const row of await apiFind(page, USER, prefix)) await apiDelete(page, `${USER}/${row.id}`);
+      for (const row of await apiFind(page, PARAM, prefix)) await apiDelete(page, `${PARAM}/${row.id}`);
     }
   });
 

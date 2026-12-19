@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { apiCreate, apiDelete, dataRows, login, searchField, tableRows, uniqueName } from './helpers';
 
 const USER = '/api/Admin/User';
+const PARAM = '/api/Admin/Parameter';
 
 async function createUser(page: Page, name: string, extra: Record<string, unknown> = {}) {
   return apiCreate(page, USER, {
@@ -28,15 +29,18 @@ async function gotoUserList(page: Page) {
 }
 
 test.describe('搜索区控件', () => {
-  test('模糊关键字与重置', async ({ page }) => {
+  test('类别文本搜索与重置', async ({ page }) => {
     await login(page);
-    const prefix = uniqueName('e2e6-kw');
-    const other = uniqueName('e2e6-kw-other');
-    const hit = await createUser(page, prefix);
-    const miss = await createUser(page, other);
+    // 新元数据不再下发关键字搜索：改用 Parameter 的 Category 文本字段验证输入与重置
+    const prefix = uniqueName('e2e6-cat');
+    const other = uniqueName('e2e6-cat-other');
+    const hit = await apiCreate(page, PARAM, { Name: prefix, Category: prefix, Kind: 0, Ex1: 0, Ex2: 0, Ex3: 0 });
+    const miss = await apiCreate(page, PARAM, { Name: other, Category: other, Kind: 0, Ex1: 0, Ex2: 0, Ex3: 0 });
     try {
-      await gotoUserList(page);
-      await searchField(page, '关键字').locator('input').fill(prefix);
+      await page.goto('/Admin/Parameter');
+      await expect(page.getByTestId('data-table')).toBeVisible();
+      await expect(page.getByTestId('search-keyword')).toHaveCount(0);
+      await searchField(page, '类别').locator('input').fill(prefix);
       await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
 
       await expect(tableRows(page).filter({ hasText: prefix })).toHaveCount(1);
@@ -44,11 +48,11 @@ test.describe('搜索区控件', () => {
       await expect(page.getByText(/共 1 条/).first()).toBeVisible();
 
       await page.getByTestId('search-bar').getByRole('button', { name: '重置' }).click();
-      await expect(searchField(page, '关键字').locator('input')).toHaveValue('');
+      await expect(searchField(page, '类别').locator('input')).toHaveValue('');
       await expect(tableRows(page).filter({ hasText: other })).toHaveCount(1);
     } finally {
-      await apiDelete(page, `${USER}/${hit.id}`);
-      await apiDelete(page, `${USER}/${miss.id}`);
+      await apiDelete(page, `${PARAM}/${hit.id}`);
+      await apiDelete(page, `${PARAM}/${miss.id}`);
     }
   });
 
@@ -178,7 +182,7 @@ test.describe('搜索区控件', () => {
     }
   });
 
-  test('数值输入按用户过滤（宿主无数值区间搜索项）', async ({ page }) => {
+  test('用户远程搜索按用户过滤', async ({ page }) => {
     await login(page);
     const prefix = uniqueName('e2e6-num');
     const own = await apiCreate(page, '/api/Admin/Parameter', {
@@ -200,10 +204,14 @@ test.describe('搜索区控件', () => {
     try {
       await page.goto('/Admin/Parameter');
       await expect(page.getByTestId('data-table')).toBeVisible();
-      // 数值区间需要成对 end 字段；宿主搜索项只有单值 UserId，控件为单个数字输入
+      // 新元数据中 UserId 是 itemType=user：远程用户选择器，提交用户编号
       const field = searchField(page, '用户');
-      await expect(field.locator('input[type="number"]')).toHaveCount(1);
-      await field.locator('input[type="number"]').fill('1');
+      await field.getByTestId('user-search-trigger').click();
+      await page.getByTestId('user-search-input').fill('admin');
+      await expect(page.getByTestId('user-search-panel').getByRole('button', { name: /管理员|admin/ }).first()).toBeVisible({
+        timeout: 10_000,
+      });
+      await page.getByTestId('user-search-panel').getByRole('button', { name: /管理员|admin/ }).first().click();
       await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
 
       await expect(tableRows(page).filter({ hasText: `${prefix}-own` })).toHaveCount(1);
