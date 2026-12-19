@@ -61,6 +61,14 @@ import { useUserStore } from '@/stores/user';
 import { resolveListHeader, useMenuStore } from '@/stores/menu';
 import api, { silentApi } from '@/api';
 
+// 审计日志 / 成员管理按用途单独排版（SPA-66r / SPA-63r）。必须在模块加载时注册：
+// 若放到组件 useEffect 中，直接刷新这两个地址时首次渲染取不到组件，加载 effect 又会提前返回，
+// 页面会停在“正在加载页面与元数据…”。
+registerPageComponent('/Admin/Log', AuditLogs);
+registerPageComponent('/admin/audit-logs', AuditLogs);
+registerPageComponent('/Admin/TenantUser/Manage', TenantMembers);
+registerPageComponent('/admin/tenant-members', TenantMembers);
+
 /** 仅保留有值的查询参数 */
 function compact(values: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
@@ -326,15 +334,6 @@ export default function DynamicPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routePath, userKey, scopeKey]);
-
-  // 成员管理入口（SPA-63r）：租户列表行的「成员」链接需要能落到成员管理页
-  useEffect(() => {
-    // 审计日志按用途单独排版（SPA-66r），不再套通用增删改查表格
-    registerPageComponent('/Admin/Log', AuditLogs);
-    registerPageComponent('/admin/audit-logs', AuditLogs);
-    registerPageComponent('/Admin/TenantUser/Manage', TenantMembers);
-    registerPageComponent('/admin/tenant-members', TenantMembers);
-  }, []);
 
   // AI 智能填充：合并到表单并打开弹窗
   useEffect(
