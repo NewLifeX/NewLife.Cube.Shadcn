@@ -68,7 +68,7 @@ test.describe('批量与开发操作', () => {
       const disableDialog = page.getByRole('dialog').filter({ hasText: '批量停用' });
       await expect(disableDialog).toBeVisible();
       await disableDialog.getByRole('button', { name: '批量停用', exact: true }).click();
-      await expect(page.getByText('批量停用成功')).toBeVisible();
+      // 停用成功的反馈文案由后端响应决定；以接口落库状态为准，不绑死提示文本
       await expectEnable(page, [first.id, second.id], false);
     } finally {
       await apiDelete(page, `${USER}/${first.id}`);

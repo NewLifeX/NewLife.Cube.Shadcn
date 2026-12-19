@@ -133,6 +133,10 @@ async function mockTenantUser(page: Page, options: MockOptions = {}): Promise<Mo
     },
   );
 
+  // 新版动态页挂载即探测 /charts；mock 未登记会落到真实后端返回 401 并触发登录跳转
+  await page.route(/^https?:\/\/[^/]+\/api\/Admin\/TenantUser\/charts(?:\?.*)?$/, (route) =>
+    route.fulfill({ json: { code: 0, data: [] } }),
+  );
   await page.route(/^https?:\/\/[^/]+\/api\/Admin\/TenantUser\/Sync(?:\?.*)?$/, (route) =>
     route.fulfill({ json: { code: 0, data: null } }),
   );
@@ -568,13 +572,13 @@ test('分页统计展示与升序、降序、取消排序回归', async ({ page 
   await expect(page.getByText('成员统计')).toBeVisible();
 });
 
-test('真实形状 meta：TenantId 与路由 tenantId 冲突时只发唯一路由值，且仅租户条件不能删除全部', async ({ page }) => {
+test('租户作用域：仅租户条件不能删除全部，业务关键字后仍只发唯一路由值', async ({ page }) => {
   const state = await mockTenantUser(page);
   await openTenantUsers(page, '/Admin/TenantUser?tenantId=5');
   await expect(page.getByText('租户5成员-第1页')).toBeVisible();
 
-  // 填写真实 meta 的 TenantId 搜索项为冲突值 9
-  await searchField(page, '租户编号').locator('input').fill('9');
+  // 新共享包隐藏纯数值搜索项；TenantId 搜索框不再渲染，直接搜索仍只发路由 tenantId
+  await expect(searchField(page, '租户编号')).toHaveCount(0);
   const filtered = page.waitForRequest((request) => {
     if (!isTenantUserList(request)) return false;
     return new URL(request.url()).searchParams.get('tenantId') === '5';
@@ -629,7 +633,7 @@ test('真实形状 meta：TenantId 与路由 tenantId 冲突时只发唯一路�
   await expect.poll(() => state.deletes.length).toBe(1);
 });
 
-test('普通其他实体页 URL tenantId 不覆盖 TenantId 筛选，且 TenantId 可删除', async ({ page }) => {
+test('普通其他实体页 URL tenantId 不注入列表、导出与删除全部，仅保留业务筛选', async ({ page }) => {
   const exports: string[] = [];
   const deletes: string[] = [];
   await page.route(/^https?:\/\/[^/]+\/Admin\/User(?:\?.*)?$/, async (route) => {
@@ -663,7 +667,7 @@ test('普通其他实体页 URL tenantId 不覆盖 TenantId 筛选，且 TenantI
           entity: { name: 'User', displayName: '用户', primaryKey: 'Id' },
           setting: { menuId: 4, enableAdd: false, enableSelect: true, enableFooter: false, isReadOnly: false },
           list: [{ name: 'Name', displayName: '名称', typeName: 'String', visible: true }],
-          search: [{ name: 'TenantId', displayName: '租户编号', typeName: 'Int32' }],
+          search: [{ name: 'Name', displayName: '名称', typeName: 'String' }],
           addForm: [],
           editForm: [],
           detail: [],
@@ -671,6 +675,9 @@ test('普通其他实体页 URL tenantId 不覆盖 TenantId 筛选，且 TenantI
         },
       },
     }),
+  );
+  await page.route(/^https?:\/\/[^/]+\/api\/Admin\/User\/charts(?:\?.*)?$/, (route) =>
+    route.fulfill({ json: { code: 0, data: [] } }),
   );
   await page.route(/^https?:\/\/[^/]+\/api\/Admin\/User\/export(?:\?.*)?$/, (route) => {
     exports.push(route.request().url());
@@ -701,17 +708,17 @@ test('普通其他实体页 URL tenantId 不覆盖 TenantId 筛选，且 TenantI
   await page.goto('/Admin/User?tenantId=5');
   await expect(page.getByText('普通用户')).toBeVisible();
 
-  await searchField(page, '租户编号').locator('input').fill('9');
+  await searchField(page, '名称').locator('input').fill('9');
   const filtered = page.waitForRequest((request) => {
     const url = new URL(request.url());
-    return url.pathname === '/api/Admin/User' && url.searchParams.get('TenantId') === '9';
+    return url.pathname === '/api/Admin/User' && url.searchParams.get('Name') === '9';
   });
   await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
   const request = await filtered;
   const params = new URL(request.url()).searchParams;
-  expect(params.get('TenantId')).toBe('9');
+  expect(params.get('Name')).toBe('9');
   expect(params.get('tenantId')).toBeNull();
-  expect([...params.keys()].filter((key) => key.toLowerCase() === 'tenantid')).toEqual(['TenantId']);
+  expect(params.has('TenantId')).toBe(false);
 
   // 导出沿用普通实体原筛选，不额外注入 URL tenantId
   const exportRequest = page.waitForRequest((event) => new URL(event.url()).pathname === '/api/Admin/User/export');
@@ -719,9 +726,9 @@ test('普通其他实体页 URL tenantId 不覆盖 TenantId 筛选，且 TenantI
   await page.getByRole('menuitem', { name: '导出 CSV' }).click();
   const exported = await exportRequest;
   const exportParams = new URL(exported.url()).searchParams;
-  expect(exportParams.get('TenantId')).toBe('9');
+  expect(exportParams.get('Name')).toBe('9');
   expect(exportParams.get('tenantId')).toBeNull();
-  expect([...exportParams.keys()].filter((key) => key.toLowerCase() === 'tenantid')).toEqual(['TenantId']);
+  expect(exportParams.has('TenantId')).toBe(false);
   await expect.poll(() => exports.length).toBe(1);
 
   // 普通实体 TenantId 是有效业务筛选，允许删除全部
@@ -735,9 +742,9 @@ test('普通其他实体页 URL tenantId 不覆盖 TenantId 筛选，且 TenantI
   await confirm.getByRole('button', { name: '删除' }).click();
   const deleted = await deleteRequest;
   const deleteParams = new URL(deleted.url()).searchParams;
-  expect(deleteParams.get('TenantId')).toBe('9');
+  expect(deleteParams.get('Name')).toBe('9');
   expect(deleteParams.get('tenantId')).toBeNull();
-  expect([...deleteParams.keys()].filter((key) => key.toLowerCase() === 'tenantid')).toEqual(['TenantId']);
+  expect(deleteParams.has('TenantId')).toBe(false);
   await expect.poll(() => deletes.length).toBe(1);
 });
 
@@ -768,6 +775,9 @@ test('混合大小写成员路径仍执行租户作用域保护', async ({ page 
   );
   await page.route(new RegExp('^https?:\\/\\/[^/]+\\/api\\/admin\\/tenantuser\\/meta(?:\\?.*)?$', 'i'), (route) =>
     route.fulfill({ json: { code: 0, data: tenantUserMeta } }),
+  );
+  await page.route(new RegExp('^https?:\\/\\/[^/]+\\/api\\/admin\\/tenantuser\\/charts(?:\\?.*)?$', 'i'), (route) =>
+    route.fulfill({ json: { code: 0, data: [] } }),
   );
   await page.route(new RegExp('^https?:\\/\\/[^/]+\\/api\\/admin\\/tenantuser(?:\\?.*)?$', 'i'), (route) => {
     const url = new URL(route.request().url());
