@@ -269,6 +269,13 @@ async function captureLanguage(browser, lang) {
     await settle(page, 900);
     shots.push(await shot(page, dir, 'user-center'));
 
+    // 用户导航：系统管理员查看指定用户的资料详情与六项上下文
+    await page.goto('/Admin/User/Detail?Id=1');
+    await page.getByTestId('user-detail-card').waitFor({ timeout: 30000 });
+    await page.getByTestId('user-nav').waitFor({ timeout: 10000 });
+    await settle(page, 900);
+    shots.push(await shot(page, dir, 'user-detail'));
+
     // AI 助手叠加在用户列表上，和页面上下文联动
     await page.goto('/Admin/User');
     await page.getByTestId('data-table').waitFor({ timeout: 30000 });
