@@ -68,7 +68,7 @@
     <ProjectReference Include="$(NewLifeSourceRoot)\NewLife.Cube\NewLife.Cube\NewLife.Cube.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalNewLifeSource)' != 'true'">
-    <PackageReference Include="NewLife.Cube" Version="6.17.2026.1202" />
+    <PackageReference Include="NewLife.Cube" Version="6.17.2026.1219-beta1647" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
@@ -92,4 +92,4 @@
     <Content Include="..\Doc\leaf.png" Link="leaf.png" PackagePath="\" />
   </ItemGroup>
 
-</Project>
+</Project>
