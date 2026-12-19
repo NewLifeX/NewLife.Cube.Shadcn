@@ -32,6 +32,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- 应用自身词条：系统显示名与本地菜单等 -->
+    <AdditionalFiles Include="Locales/*.yml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\NewLife.Cube.Shadcn\NewLife.Cube.Shadcn.csproj" />
   </ItemGroup>
 
