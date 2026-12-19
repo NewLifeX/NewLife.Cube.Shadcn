@@ -139,7 +139,7 @@ test('《皮肤功能清单》§6.4 手工冒烟全链路', async ({ page }) => 
           return false;
         }
       });
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
       const request = await requestPromise;
       const enableParam = [...new URL(request.url()).searchParams.entries()].find(([key]) => key.toLowerCase() === 'enable')?.[1];
       expect(enableParam?.toLowerCase()).toBe('false');

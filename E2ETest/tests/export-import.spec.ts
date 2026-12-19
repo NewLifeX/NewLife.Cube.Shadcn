@@ -27,7 +27,7 @@ test.describe('导出与导入', () => {
       const field = searchField(page, '启用');
       await field.getByRole('combobox').click();
       await page.getByRole('option', { name: '否', exact: true }).click();
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
       await expect(page.getByTestId('data-table')).toBeVisible();
 
       await page.getByRole('button', { name: '导出' }).click();

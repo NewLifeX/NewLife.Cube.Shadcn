@@ -15,7 +15,7 @@ async function search(page: Page, path: string, keyword: string) {
   await expect(page.getByTestId('data-table')).toBeVisible();
   // 新元数据不再下发关键字搜索：Parameter 用 Category 文本字段做唯一筛选
   await searchField(page, '类别').locator('input').fill(keyword);
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
 }
 
 test.describe('表单 ItemType 与校验', () => {

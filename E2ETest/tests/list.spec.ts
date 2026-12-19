@@ -22,7 +22,7 @@ test.describe('实体列表与表单', () => {
     const field = searchField(page, '启用');
     await field.getByRole('combobox').click();
     await page.getByRole('option', { name: '否', exact: true }).click();
-    await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+    await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
     await expect(page.getByTestId('data-table')).toBeVisible();
     await expect(page.getByText(/共 \d+ 条/).first()).toBeVisible();
   });

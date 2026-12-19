@@ -235,7 +235,7 @@ test('从租户列表成员入口打开后，初次请求、筛选、重置、�
     return params.get('tenantId') === '11' && params.get('q') === 'foo';
   });
   await page.getByTestId('search-keyword').fill('foo');
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
   await filtered;
   await expect.poll(() => state.calls.at(-1)).toMatchObject({ tenantId: '11', q: 'foo' });
 
@@ -305,7 +305,7 @@ test('同路由更换 tenantId 时刷新列表，且不沿用旧租户与旧筛�
     return new URL(request.url()).searchParams.get('q') === 'old-filter';
   });
   await page.getByTestId('search-keyword').fill('old-filter');
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
   await filtered;
 
   // 通过真实 SPA 菜单跳转到同路由的新 tenantId
@@ -579,7 +579,7 @@ test('真实形状 meta：TenantId 与路由 tenantId 冲突时只发唯一路�
     if (!isTenantUserList(request)) return false;
     return new URL(request.url()).searchParams.get('tenantId') === '5';
   });
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
   await filtered;
   await expect.poll(() => state.calls.at(-1)?.tenantParams).toEqual([['tenantId', '5']]);
 
@@ -607,7 +607,7 @@ test('真实形状 meta：TenantId 与路由 tenantId 冲突时只发唯一路�
     if (!isTenantUserList(request)) return false;
     return new URL(request.url()).searchParams.get('q') === '张三';
   });
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
   await business;
   await expect.poll(() => state.calls.at(-1)?.tenantParams).toEqual([['tenantId', '5']]);
 
@@ -706,7 +706,7 @@ test('普通其他实体页 URL tenantId 不覆盖 TenantId 筛选，且 TenantI
     const url = new URL(request.url());
     return url.pathname === '/api/Admin/User' && url.searchParams.get('TenantId') === '9';
   });
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
   const request = await filtered;
   const params = new URL(request.url()).searchParams;
   expect(params.get('TenantId')).toBe('9');
@@ -786,7 +786,7 @@ test('混合大小写成员路径仍执行租户作用域保护', async ({ page 
     const url = new URL(request.url());
     return url.pathname.toLowerCase() === '/api/admin/tenantuser' && url.searchParams.get('tenantId') === '5';
   });
-  await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+  await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
   await filtered;
   await expect.poll(() => tenantParamsList.at(-1)).toEqual([['tenantId', '5']]);
 

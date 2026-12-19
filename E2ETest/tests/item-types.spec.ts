@@ -158,10 +158,11 @@ test.describe('列表 ItemType', () => {
     // 主键 80px、数值 100px、时间 140px 由共享常量下发
     const idHeader = headers.filter({ hasText: '编号' }).first();
     expect(await idHeader.evaluate((el) => el.style.width)).toBe('80px');
+    // 新元数据给数值/时间列下发 minWidth/maxWidth 区间，表格改为 auto 宽度并落在区间内
     const loginsHeader = headers.filter({ hasText: '登录次数' }).first();
-    expect(await loginsHeader.evaluate((el) => el.style.width)).toBe('100px');
+    expect(await loginsHeader.evaluate((el) => el.style.width)).toBe('auto');
     const loginHeader = headers.filter({ hasText: '最后登录' }).first();
-    expect(await loginHeader.evaluate((el) => el.style.width)).toBe('140px');
+    expect(await loginHeader.evaluate((el) => el.style.width)).toBe('auto');
 
     // 窄屏下表格撑开容器并横向滚动
     await page.setViewportSize({ width: 720, height: 900 });

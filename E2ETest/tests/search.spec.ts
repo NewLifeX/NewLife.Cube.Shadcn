@@ -41,7 +41,7 @@ test.describe('搜索区控件', () => {
       await expect(page.getByTestId('data-table')).toBeVisible();
       await expect(page.getByTestId('search-keyword')).toHaveCount(0);
       await searchField(page, '类别').locator('input').fill(prefix);
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
 
       await expect(tableRows(page).filter({ hasText: prefix })).toHaveCount(1);
       await expect(tableRows(page).filter({ hasText: other })).toHaveCount(0);
@@ -66,14 +66,14 @@ test.describe('搜索区控件', () => {
       const field = searchField(page, '启用');
       await field.getByRole('combobox').click();
       await page.getByRole('option', { name: '否', exact: true }).click();
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
 
       await expect(tableRows(page).filter({ hasText: `${prefix}-off` })).toHaveCount(1);
       await expect(tableRows(page).filter({ hasText: `${prefix}-on` })).toHaveCount(0);
 
       await field.getByRole('combobox').click();
       await page.getByRole('option', { name: '是', exact: true }).click();
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
       await expect(tableRows(page).filter({ hasText: `${prefix}-on` })).toHaveCount(1);
       await expect(tableRows(page).filter({ hasText: `${prefix}-off` })).toHaveCount(0);
     } finally {
@@ -92,7 +92,7 @@ test.describe('搜索区控件', () => {
       const field = searchField(page, '性别');
       await field.getByRole('combobox').click();
       await page.getByRole('option', { name: '男', exact: true }).click();
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
 
       const maleRow = tableRows(page).filter({ hasText: `${prefix}-m` });
       await expect(maleRow).toHaveCount(1);
@@ -116,7 +116,7 @@ test.describe('搜索区控件', () => {
       await page.locator('[role="menuitem"]').filter({ hasText: '普通用户' }).click();
       await page.keyboard.press('Escape');
       await expect(field.locator('button').first()).toContainText('普通用户');
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
 
       await expect(tableRows(page).filter({ hasText: `${prefix}-n` })).toHaveCount(1);
       await expect(tableRows(page).filter({ hasText: `${prefix}-g` })).toHaveCount(0);
@@ -135,7 +135,7 @@ test.describe('搜索区控件', () => {
     const field = searchField(page, '统计日期');
     const inputs = field.locator('input');
     expect(await inputs.nth(0).getAttribute('type')).toBe('datetime-local');
-    const search = () => page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+    const search = () => page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
 
     // 宽区间命中既有统计行
     await inputs.nth(0).fill('2020-01-01T00:00');
@@ -172,7 +172,7 @@ test.describe('搜索区控件', () => {
       await field.locator('select').nth(0).selectOption('110000');
       await field.locator('select').nth(1).selectOption('110100');
       await field.locator('select').nth(2).selectOption('110101');
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
 
       await expect(tableRows(page).filter({ hasText: `${prefix}-bj` })).toHaveCount(1);
       await expect(tableRows(page).filter({ hasText: `${prefix}-sh` })).toHaveCount(0);
@@ -212,7 +212,7 @@ test.describe('搜索区控件', () => {
         timeout: 10_000,
       });
       await page.getByTestId('user-search-panel').getByRole('button', { name: /管理员|admin/ }).first().click();
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
 
       await expect(tableRows(page).filter({ hasText: `${prefix}-own` })).toHaveCount(1);
       await expect(tableRows(page).filter({ hasText: `${prefix}-other` })).toHaveCount(0);

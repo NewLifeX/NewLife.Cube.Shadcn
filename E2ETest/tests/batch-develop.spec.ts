@@ -52,6 +52,10 @@ test.describe('批量与开发操作', () => {
       await expect(page.getByTestId('batch-bar')).toContainText('已选择 2 项');
 
       await page.getByTestId('batch-bar').getByRole('button', { name: '批量启用' }).click();
+      // 新版共享包对批量启停增加二次确认
+      const enableDialog = page.getByRole('dialog').filter({ hasText: '批量启用' });
+      await expect(enableDialog).toBeVisible();
+      await enableDialog.getByRole('button', { name: '批量启用', exact: true }).click();
       await expect(page.getByText('批量启用成功')).toBeVisible();
       await expectEnable(page, [first.id, second.id], true);
 
@@ -61,6 +65,9 @@ test.describe('批量与开发操作', () => {
       await rows2.nth(0).getByRole('checkbox').check();
       await rows2.nth(1).getByRole('checkbox').check();
       await page.getByTestId('batch-bar').getByRole('button', { name: '批量停用' }).click();
+      const disableDialog = page.getByRole('dialog').filter({ hasText: '批量停用' });
+      await expect(disableDialog).toBeVisible();
+      await disableDialog.getByRole('button', { name: '批量停用', exact: true }).click();
       await expect(page.getByText('批量停用成功')).toBeVisible();
       await expectEnable(page, [first.id, second.id], false);
     } finally {
@@ -106,7 +113,7 @@ test.describe('批量与开发操作', () => {
       await page.goto('/Admin/Parameter');
       await expect(page.getByTestId('data-table')).toBeVisible();
       await searchField(page, '类别').locator('input').fill(prefix);
-      await page.getByTestId('search-bar').getByRole('button', { name: '搜索' }).click();
+      await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
       await expect(tableRows(page).filter({ hasText: prefix })).toHaveCount(2);
 
       await page.getByRole('button', { name: /高级/ }).click();
