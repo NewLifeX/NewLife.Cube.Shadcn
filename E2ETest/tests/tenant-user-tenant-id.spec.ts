@@ -791,7 +791,8 @@ test('混合大小写成员路径仍执行租户作用域保护', async ({ page 
   await page.goto('/ADMIN/TENANTUSER?tenantId=5');
   await expect(page.getByText('混合大小写成员行')).toBeVisible();
 
-  await searchField(page, '租户编号').locator('input').fill('9');
+  // 纯数值 TenantId 搜索项在新共享包中不渲染；直接搜索仍只发路由 tenantId
+  await expect(searchField(page, '租户编号')).toHaveCount(0);
   const filtered = page.waitForRequest((request) => {
     const url = new URL(request.url());
     return url.pathname.toLowerCase() === '/api/admin/tenantuser' && url.searchParams.get('tenantId') === '5';
