@@ -19,6 +19,7 @@ import {
 import api from '@/api';
 import { switchTenantRequest } from '@/api/tenants';
 import { TenantSwitchBusyError } from '@/lib/tenants';
+import { rememberLoginSession, revokeRefreshSession } from '@/lib/tokenRefresh';
 
 /** 密码登录附加参数 */
 export interface LoginOptions {
@@ -60,13 +61,28 @@ export const useUserStore = create<UserState>((set, get) => {
 
     login: async (username, password, options) => {
       const res = await logic!.login(username, password, options?.captchaId, options?.captchaCode, options?.remember);
-      if (res.data?.accessToken) clearPageMetaCache();
+      if (res.data?.accessToken) {
+        clearPageMetaCache();
+        rememberLoginSession(options?.remember === true, username, res.data.refreshToken);
+      }
       return res;
     },
 
     loginByCode: async (username, code, category, options) => {
-      const res = await logic!.loginByCode(username, code, category, options?.captchaId, options?.captchaCode);
-      if (res.data?.accessToken) clearPageMetaCache();
+      // 共享 AuthLogic.loginByCode 尚未透传 remember，直接调用同一登录接口以保留自动续期资格
+      const res = await api.user.login({
+        username,
+        password: code,
+        category,
+        captchaId: options?.captchaId,
+        captchaCode: options?.captchaCode,
+        ...(options?.remember ? { remember: true } : {}),
+      });
+      if (res.data?.accessToken) {
+        api.tokenManager.setToken(res.data.accessToken, res.data.expireIn);
+        clearPageMetaCache();
+        rememberLoginSession(options?.remember === true, username, res.data.refreshToken);
+      }
       return res;
     },
 
@@ -76,6 +92,7 @@ export const useUserStore = create<UserState>((set, get) => {
     logout: async () => {
       await logic!.logout();
       clearPageMetaCache();
+      revokeRefreshSession();
       set({ userInfo: null, permissions: [], menus: [] });
     },
 
@@ -83,6 +100,7 @@ export const useUserStore = create<UserState>((set, get) => {
       await api.user.closeAccount();
       api.tokenManager.clearToken();
       clearPageMetaCache();
+      revokeRefreshSession();
       set({ userInfo: null, permissions: [], menus: [] });
     },
 

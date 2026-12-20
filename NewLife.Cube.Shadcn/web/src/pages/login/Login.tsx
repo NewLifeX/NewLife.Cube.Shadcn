@@ -19,6 +19,7 @@ import { useUserStore } from '@/stores/user';
 import { useAppStore, useT } from '@/stores/app';
 import { extractCaptcha, extractMfaToken } from '@/lib/sse';
 import { toast } from '@/lib/toast';
+import { getRememberLogin, rememberLoginSession } from '@/lib/tokenRefresh';
 import api from '@/api';
 
 type Tab = 'password' | 'sms' | 'email';
@@ -55,7 +56,7 @@ export default function Login() {
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(() => getRememberLogin());
   const [smsUsername, setSmsUsername] = useState('');
   const [smsCode, setSmsCode] = useState('');
   const [mailUsername, setMailUsername] = useState('');
@@ -171,6 +172,7 @@ export default function Login() {
       const res = await api.user.mfaVerify({ mfaToken, code: mfaCode });
       if (res.data?.accessToken) {
         api.tokenManager.setToken(res.data.accessToken, res.data.expireIn);
+        rememberLoginSession(remember, username, res.data.refreshToken);
         setMfaToken('');
         navigate(redirect, { replace: true });
       }
@@ -214,7 +216,7 @@ export default function Login() {
     setError('');
     setNotActivated(false);
     try {
-      const res = await loginByCode(name, code, category === 'mobile' ? 'mobile' : 'mail');
+      const res = await loginByCode(name, code, category === 'mobile' ? 'mobile' : 'mail', { remember: true });
       finishLogin(res.data);
     } catch (err) {
       applyAuthError(err);
@@ -388,7 +390,12 @@ export default function Login() {
                   />
                 )}
                 <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-                  <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
+                  <Checkbox
+                    checked={remember}
+                    onCheckedChange={(v) => setRemember(v === true)}
+                    aria-label={t('记住我')}
+                    data-testid="remember-login"
+                  />
                   {t('记住我')}
                 </label>
                 <Button type="submit" className="w-full" disabled={loading} data-testid="login-submit">
@@ -457,6 +464,15 @@ export default function Login() {
                 onRefresh={() => { void captcha.refresh(); setCaptchaCode(''); }}
               />
             )}
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox
+                checked={remember}
+                onCheckedChange={(v) => setRemember(v === true)}
+                aria-label={t('记住我')}
+                data-testid="remember-login"
+              />
+              {t('记住我')}
+            </label>
             <Button type="submit" className="w-full" disabled={loading} data-testid="login-submit">
               {loading ? t('登录中...') : t('登 录')}
             </Button>

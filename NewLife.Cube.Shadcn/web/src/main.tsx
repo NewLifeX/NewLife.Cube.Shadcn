@@ -1,15 +1,20 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { extractTokenFromHash } from '@newlifex/cube';
 import App from './App';
 import { api } from './api';
+import { parseSsoLoginFragment, rememberLoginSession, revokeRefreshSession } from './lib/tokenRefresh';
 import './index.css';
 
-// SSO 回跳：令牌在 #token= 片段中，渲染前写入 TokenManager 并清理地址栏
-const ssoToken = extractTokenFromHash();
-if (ssoToken) {
-  api.tokenManager.setToken(ssoToken);
+// SSO 回跳：访问令牌与刷新令牌在 hash 片段中，渲染前写入登录态并清理地址栏
+const ssoLogin = parseSsoLoginFragment(window.location.hash);
+if (ssoLogin) {
+  api.tokenManager.setToken(ssoLogin.accessToken);
+  if (ssoLogin.refreshToken && ssoLogin.userName) {
+    rememberLoginSession(true, ssoLogin.userName, ssoLogin.refreshToken);
+  } else {
+    revokeRefreshSession();
+  }
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
   window.setTimeout(() => {
     if (window.location.hash.includes('token=')) {

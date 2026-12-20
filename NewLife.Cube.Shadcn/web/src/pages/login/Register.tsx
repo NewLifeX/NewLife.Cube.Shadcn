@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import CaptchaField, { useCaptcha } from '@/components/CaptchaField';
 import { useT } from '@/stores/app';
 import { extractCaptcha } from '@/lib/sse';
+import { revokeRefreshSession } from '@/lib/tokenRefresh';
 import { toast } from '@/lib/toast';
 import api from '@/api';
 
@@ -137,6 +138,8 @@ export default function Register() {
       const token = res.data?.accessToken;
       if (token) {
         api.tokenManager.setToken(token);
+        // 注册自动登录没有勾选「记住我」，不继承上一账号的刷新会话
+        revokeRefreshSession();
         navigate('/', { replace: true });
         return;
       }
