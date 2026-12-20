@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiCreate, apiDelete, login, uniqueName } from './helpers';
 
-const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:5206';
 const nav = (page: Page) => page.getByTestId('user-nav');
 
 /** 打开/关闭多租户设置；返回还原函数（设置原本已是目标值时返回 noop） */
@@ -130,7 +129,12 @@ test.describe('用户导航 UserNav（真实用户中心）', () => {
       Enable: true,
       RoleId: 3,
     });
-    const ctx = await browser.newContext({ baseURL: BASE_URL, locale: 'zh-CN', storageState: { cookies: [], origins: [] } });
+    // 新上下文沿用当前测试的实际 origin，避免硬编码端口与实际 webServer/E2E_BASE_URL 不一致
+    const ctx = await browser.newContext({
+      baseURL: new URL(page.url()).origin,
+      locale: 'zh-CN',
+      storageState: { cookies: [], origins: [] },
+    });
     try {
       const lowPage = await ctx.newPage();
       await lowPage.goto('/login');
