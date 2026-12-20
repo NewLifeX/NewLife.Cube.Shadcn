@@ -79,4 +79,13 @@ describe('菜单搜索 searchable 排除', () => {
   it('只排除搜索，不影响页面路径匹配（业务入口/标签标题仍可解析）', () => {
     expect(findMenuByPath(flat, '/Admin/TenantUser')?.id).toBe(2);
   });
+
+  it('历史 ~/ 与 /~/ 菜单地址归一后仍可搜索', () => {
+    const legacy = flattenMenu([
+      { ...tree[1]!, id: 5, name: 'Legacy', displayName: '历史菜单', url: '/~/Admin/Legacy', children: [] },
+      { ...tree[1]!, id: 6, name: 'Legacy2', displayName: '历史菜单二', url: '~/Admin/Legacy2', children: [] },
+    ] as CubeMenuNode[]);
+
+    expect(searchMenus(legacy, '历史菜单').map((r) => r.menu.id)).toEqual([5, 6]);
+  });
 });

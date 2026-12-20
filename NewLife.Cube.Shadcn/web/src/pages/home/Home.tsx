@@ -30,7 +30,9 @@ import {
 } from '@newlifex/cube';
 import api from '@/api';
 import { useAppStore, useT } from '@/stores/app';
-import { translateRoles } from '@/lib/i18n';import { useUserStore } from '@/stores/user';
+import { translateRoles } from '@/lib/i18n';
+import { useUserStore } from '@/stores/user';
+import { normalizeLegacyUrl } from '@/stores/menu';
 import AiDiagnoseDialog from '@/components/ai/AiDiagnoseDialog';
 
 /** KPI 语义色 → Tailwind 边框类 */
@@ -465,10 +467,13 @@ function WidgetContent({
   }
 
   if (widget.kind === 'quickLinks') {
-    if (!widget.links?.length) return <p className="text-sm text-muted-foreground">{t('暂无快捷入口')}</p>;
+    const links = (widget.links ?? [])
+      .map((link) => ({ ...link, url: normalizeLegacyUrl(link.url) }))
+      .filter((link) => !!link.url);
+    if (!links.length) return <p className="text-sm text-muted-foreground">{t('暂无快捷入口')}</p>;
     return (
       <div className="flex flex-wrap gap-2">
-        {widget.links.map((link) => (
+        {links.map((link) => (
           <Button key={link.url} variant="outline" size="sm" onClick={() => onNavigate(link.url)}>
             {link.name}
           </Button>
@@ -532,4 +537,3 @@ function WidgetContent({
 
   return <p className="text-sm text-muted-foreground">{t('暂无数据')}</p>;
 }
-

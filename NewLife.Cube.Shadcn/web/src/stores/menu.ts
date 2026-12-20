@@ -56,11 +56,24 @@ export function flattenMenu(tree: MenuItem[], parentId: string | number | null =
   return result;
 }
 
-/** 按路径匹配菜单（大小写不敏感，endsWith） */
-function matchMenu(menus: FlatMenuItem[], path: string): FlatMenuItem | undefined {
-  const lower = (path || '').toLowerCase();
-  if (!lower) return undefined;
-  return menus.find((m) => m.path && lower.endsWith(m.path.toLowerCase()));
+/**
+ * 兼容历史菜单的站点根路径前缀：`~/Admin/User` 与 `/~/Admin/User` 都归一为 `/Admin/User`。
+ * 查询串与哈希保持不变，供路由跳转继续使用。
+ *
+ * @param url 菜单或快捷入口地址
+ * @returns 去掉历史 `~/` 前缀后的地址
+ */
+export function normalizeLegacyUrl(url?: string | null): string {
+  const raw = (url ?? '').trim().replace(/\\/g, '/');
+  if (!raw || /^(?:https?:)?\/\//i.test(raw)) return raw;
+
+  const cut = raw.search(/[?#]/);
+  let path = cut >= 0 ? raw.slice(0, cut) : raw;
+  const suffix = cut >= 0 ? raw.slice(cut) : '';
+  path = path.replace(/\/{2,}/g, '/');
+  if (path.startsWith('/~/')) path = path.slice(2);
+  else if (path.startsWith('~/')) path = path.slice(1);
+  return path + suffix;
 }
 
 /**
@@ -70,10 +83,7 @@ function matchMenu(menus: FlatMenuItem[], path: string): FlatMenuItem | undefine
  * 同样按站点根处理；归一后与前端路由 `/Admin/User` 一致，不能作为无效菜单排除。
  */
 export function normalizeMenuPath(path?: string | null): string {
-  const raw = (path ?? '').split('?')[0]!.split('#')[0]!.trim().replace(/\\/g, '/');
-  if (!raw) return '';
-  let clean = raw.replace(/\/{2,}/g, '/');
-  if (clean.startsWith('~/')) clean = clean.slice(1);
+  const clean = normalizeLegacyUrl(path).split(/[?#]/)[0]!;
   return clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
 }
 
@@ -157,7 +167,7 @@ export function resolveListHeader(
 
 /** 按路径解析菜单标题 */
 export function resolveMenuTitle(menus: FlatMenuItem[], path: string, fallback = ''): string {
-  const m = matchMenu(menus, path);
+  const m = findMenuByPath(menus, path);
   return m?.title || m?.name || fallback;
 }
 
@@ -181,8 +191,8 @@ function isSearchable(menu: FlatMenuItem): boolean {
   // 控制器显式 Menu(Searchable = false)：页面只能从业务入口进入，不参与菜单搜索；未下发的隐藏菜单沿用原行为
   if (menu.searchable === false) return false;
 
-  const path = menu.path;
-  return !!path && path !== '~' && !path.startsWith('~/');
+  const path = normalizeMenuPath(menu.path);
+  return !!path && path !== '~' && path !== '/';
 }
 
 /** 沿 parentId 回溯出显示名路径与拼音 */
@@ -285,7 +295,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
   setMenus: (menus) => set({ flatMenus: flattenMenu(menus) }),
 
-  findMenu: (path) => matchMenu(get().flatMenus, path),
+  findMenu: (path) => findMenuByPath(get().flatMenus, path),
 
   resolveTitle: (path, fallback = '') => resolveMenuTitle(get().flatMenus, path, fallback),
 

@@ -4,8 +4,10 @@ import type { MenuItem } from '@newlifex/cube';
 import {
   findMenuByPath,
   flattenMenu,
+  normalizeLegacyUrl,
   normalizeMenuPath,
   resolveListHeader,
+  resolveMenuTitle,
   type FlatMenuItem,
 } from '@/stores/menu';
 
@@ -65,16 +67,27 @@ describe('列表页头菜单匹配', () => {
 
   it('兼容 ~/ 前缀的合法菜单地址，不被整体排除', () => {
     expect(normalizeMenuPath('~/Admin/User')).toBe('/Admin/User');
+    expect(normalizeMenuPath('/~/Admin/User')).toBe('/Admin/User');
     expect(normalizeMenuPath('~\\Admin\\User')).toBe('/Admin/User');
     expect(normalizeMenuPath('~')).toBe('~');
     expect(normalizeMenuPath('~/')).toBe('/');
+    expect(normalizeLegacyUrl('/~/Admin/User?tab=1#top')).toBe('/Admin/User?tab=1#top');
+    expect(normalizeLegacyUrl('https://example.com/~/x')).toBe('https://example.com/~/x');
 
     const menus = [menu({ id: 1, name: 'User', title: '用户管理', path: '~/Admin/User', remark: '用户与角色' })];
     expect(findMenuByPath(menus, '/Admin/User')?.id).toBe(1);
+    expect(resolveMenuTitle(menus, '/Admin/User')).toBe('用户管理');
     expect(resolveListHeader(menus, '/Admin/User', '实体标题')).toMatchObject({
       title: '用户管理',
       remark: '用户与角色',
     });
+  });
+
+  it('历史绝对根路径前缀的快捷入口与菜单都可用', () => {
+    const menus = [menu({ id: 1, name: 'Log', title: '审计日志', path: '/~/Admin/Log' })];
+    expect(findMenuByPath(menus, '/Admin/Log')?.id).toBe(1);
+    expect(resolveMenuTitle(menus, '/Admin/Log', '回退')).toBe('审计日志');
+    expect(normalizeLegacyUrl('/~/Admin/Log?userId=5')).toBe('/Admin/Log?userId=5');
   });
 
   it('路径归一支持大小写、查询串、哈希、反斜杠与结尾斜杠', () => {

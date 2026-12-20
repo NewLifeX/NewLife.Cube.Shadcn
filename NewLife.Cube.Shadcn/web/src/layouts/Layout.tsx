@@ -20,7 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useAppStore, useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
-import { resolveMenuTitle, useMenuStore, type FlatMenuItem } from '@/stores/menu';
+import { normalizeLegacyUrl, resolveMenuTitle, useMenuStore, type FlatMenuItem } from '@/stores/menu';
 import { resolveMenuIcon } from '@/lib/icons';
 import MenuSearch from '@/components/MenuSearch';
 import NotifyBell from '@/components/notify/NotifyBell';
@@ -293,7 +293,8 @@ export default function Layout() {
 
   /** 菜单点击：newWindow 走新窗口，其余 SPA 跳转 */
   const goMenu = (menu: CubeMenuItem) => {
-    const path = menu.url?.startsWith('/') ? menu.url : `/${menu.url}`;
+    const normalized = normalizeLegacyUrl(menu.url);
+    const path = normalized && !normalized.startsWith('/') ? `/${normalized}` : normalized || '/';
     if (menu.newWindow) window.open(path, '_blank', 'noopener');
     else navigate(path);
   };
