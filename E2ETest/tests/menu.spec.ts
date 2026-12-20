@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { login, openMenu } from './helpers';
 
+async function rightClickTab(page: import('@playwright/test').Page, title: string) {
+  await page.getByTestId('tab').filter({ hasText: title }).first().click({ button: 'right' });
+  return page.getByTestId('tab-context-menu');
+}
+
 test.describe('菜单与导航', () => {
   test.beforeEach(async ({ page }) => {
     await login(page, '/home');
@@ -57,6 +62,101 @@ test.describe('菜单与导航', () => {
     expect(before).toBeGreaterThan(0);
     await closers.last().click();
     await expect(page.getByTestId('tab-close')).toHaveCount(before - 1);
+  });
+
+  test('右键固定首页：可刷新和关闭其他，关闭当前与仅剩首页时相应项置灰', async ({ page }) => {
+    await openMenu(page, '系统管理', '角色');
+    await openMenu(page, '系统管理', '部门');
+
+    const menu = await rightClickTab(page, '首页');
+    await expect(menu.getByRole('menuitem', { name: '刷新当前' })).toBeEnabled();
+    await expect(menu.getByRole('menuitem', { name: '关闭', exact: true })).toBeDisabled();
+    await expect(menu.getByRole('menuitem', { name: '关闭其他' })).toBeEnabled();
+    await expect(menu.getByRole('menuitem', { name: '关闭全部' })).toBeEnabled();
+
+    await menu.getByRole('menuitem', { name: '关闭其他' }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByTestId('tab')).toHaveCount(1);
+    await expect(page.getByTestId('tabs')).toContainText('首页');
+
+    const onlyHome = await rightClickTab(page, '首页');
+    await expect(onlyHome.getByRole('menuitem', { name: '关闭', exact: true })).toBeDisabled();
+    await expect(onlyHome.getByRole('menuitem', { name: '关闭其他' })).toBeDisabled();
+    await expect(onlyHome.getByRole('menuitem', { name: '关闭全部' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('tab-context-menu')).toHaveCount(0);
+  });
+
+  test('右键非激活标签的关闭其他会保留目标并切换过去', async ({ page }) => {
+    await openMenu(page, '系统管理', '角色');
+    await openMenu(page, '系统管理', '部门');
+
+    const menu = await rightClickTab(page, '角色');
+    await menu.getByRole('menuitem', { name: '关闭其他' }).click();
+    await expect(page).toHaveURL(/\/Admin\/Role/);
+    await expect(page.getByTestId('tab')).toHaveCount(2);
+    await expect(page.getByTestId('tabs')).toContainText('首页');
+    await expect(page.getByTestId('tabs')).toContainText('角色');
+  });
+
+  test('右键非激活标签关闭只关闭目标，不改变当前页', async ({ page }) => {
+    await openMenu(page, '系统管理', '角色');
+    await openMenu(page, '系统管理', '部门');
+    const current = page.url();
+
+    const menu = await rightClickTab(page, '角色');
+    await menu.getByRole('menuitem', { name: '关闭', exact: true }).click();
+    await expect(page).toHaveURL(current);
+    await expect(page.getByTestId('tab')).toHaveCount(2);
+    await expect(page.getByTestId('tabs')).not.toContainText('角色');
+    await expect(page.getByTestId('tabs')).toContainText('部门');
+  });
+
+  test('右键刷新非激活标签：切换目标并重新加载页面数据', async ({ page }) => {
+    await openMenu(page, '系统管理', '角色');
+    await openMenu(page, '系统管理', '部门');
+
+    const menu = await rightClickTab(page, '角色');
+    const reloaded = page.waitForRequest((request) => request.url().includes('/api/Admin/Role'));
+    await menu.getByRole('menuitem', { name: '刷新当前' }).click();
+    await reloaded;
+    await expect(page).toHaveURL(/\/Admin\/Role/);
+    await expect(page.getByTestId('tab').filter({ hasText: '角色' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('右键关闭全部只保留首页并回到首页', async ({ page }) => {
+    await openMenu(page, '系统管理', '角色');
+    await openMenu(page, '系统管理', '部门');
+
+    const menu = await rightClickTab(page, '部门');
+    await menu.getByRole('menuitem', { name: '关闭全部' }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByTestId('tab')).toHaveCount(1);
+    await expect(page.getByTestId('tabs')).toContainText('首页');
+  });
+
+  test('聚焦标签后可按 Shift+F10 打开右键菜单', async ({ page }) => {
+    const tab = page.getByTestId('tab').filter({ hasText: '首页' }).first();
+    await tab.focus();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByTestId('tab-context-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('tab-context-menu')).toHaveCount(0);
+  });
+
+  test('恢复的旧会话标签标题随菜单就绪自动刷新（含非激活标签）', async ({ page }) => {
+    await openMenu(page, '系统管理', '角色');
+    await openMenu(page, '系统管理', '部门');
+    await page.evaluate(() => {
+      const key = 'cube-shadcn-tabs';
+      const tabs = JSON.parse(sessionStorage.getItem(key) || '[]') as { title: string }[];
+      for (const tab of tabs) tab.title = 'STALE-TITLE';
+      sessionStorage.setItem(key, JSON.stringify(tabs));
+    });
+    await page.reload();
+    await expect(page.getByTestId('tabs')).toContainText('角色');
+    await expect(page.getByTestId('tabs')).toContainText('部门');
+    await expect(page.getByTestId('tabs')).not.toContainText('STALE-TITLE');
   });
 
   test('深浅主题切换持久化', async ({ page }) => {

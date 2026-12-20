@@ -4,10 +4,12 @@
  * - 侧边 / 顶部两种布局，侧边可折叠；窄屏抽屉
  * - 菜单权限过滤、visible、newWindow、图标映射、当前高亮、面包屑
  * - 顶栏：菜单搜索（Ctrl K）、通知铃铛、语言、主题、租户、用户菜单
- * - 多标签：打开/切换/刷新/关闭/关闭其他/关闭全部；首页不可关；sessionStorage 恢复
+ * - 多标签：打开/切换/关闭；右键目标标签可刷新/关闭当前/关闭其他/关闭全部；首页不可关；sessionStorage 恢复
  * - AI 助手全局挂载（按站点开关显示）
  */
-import { useEffect, useMemo, useState } from 'react';
+import {
+  useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   Bell, Building2, ChevronDown, ChevronRight, Globe2, LayoutDashboard, LogOut, Moon, PanelLeft, PanelLeftClose, Settings2,
@@ -20,15 +22,18 @@ import {
 import { cn } from '@/lib/utils';
 import { useAppStore, useT } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
-import { normalizeLegacyUrl, resolveMenuTitle, useMenuStore, type FlatMenuItem } from '@/stores/menu';
+import { normalizeLegacyUrl, useMenuStore, type FlatMenuItem } from '@/stores/menu';
 import { resolveMenuIcon } from '@/lib/icons';
 import MenuSearch from '@/components/MenuSearch';
 import NotifyBell from '@/components/notify/NotifyBell';
 import UserNav from '@/components/UserNav';
 import AiAssistant from '@/components/ai/AiAssistant';
+import TabContextMenu, { type TabMenuRequest } from '@/components/TabContextMenu';
 import api from '@/api';
 import { LANGUAGES } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
+import { builtinTitleKey, resolveTabTitle } from '@/lib/tabTitles';
+import type { TabMenuAction } from '@/lib/tabMenu';
 import { isTenantSwitchBusy, isUnauthorizedError, tenantErrorMessage } from '@/lib/tenants';
 import { matchAdminUserPath } from '@/lib/userNav';
 import {
@@ -37,20 +42,6 @@ import {
 import type { MenuItem as CubeMenuItem } from '@newlifex/cube';
 
 const TABS_KEY = 'cube-shadcn-tabs';
-
-/** 内置路由标题（不在菜单树中，避免标签与面包屑显示原始路径） */
-const BUILTIN_TITLES: Record<string, string> = {
-  '/home': '首页',
-  '/profile': '个人中心',
-  '/profile/security': '安全中心',
-  '/profile/tenants': '我的租户',
-  '/notify': '消息中心',
-  '/admin/role-permission': '角色权限',
-  '/admin/user-roles': '用户角色',
-  '/admin/settings': '设置中心',
-  '/admin/files': '文件管理',
-  '/admin/ops': '运维工具',
-};
 
 /** 从 sessionStorage 恢复标签页（多标签跨刷新保持） */
 function loadTabs(): TabItem[] {
@@ -76,7 +67,7 @@ function saveTabs(tabs: TabItem[]) {
 
 /** 路径归一：去掉结尾斜杠与查询串 */
 function normalizePath(path: string): string {
-  const clean = (path || '').split('?')[0]!.split('#')[0]!;
+  const clean = normalizeLegacyUrl(path).split('?')[0]!.split('#')[0]!;
   return clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
 }
 
@@ -109,17 +100,15 @@ export default function Layout() {
   // --- 多标签页 ---
   const [tabs, setTabs] = useState<TabItem[]>(() => loadTabs());
   const [activeTabId, setActiveTabId] = useState('');
+  const [tabMenu, setTabMenu] = useState<TabMenuRequest | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [pendingRefresh, setPendingRefresh] = useState('');
 
   useEffect(() => {
     const isHome = isHomePath(location.pathname);
     // 根路径会被重定向到 /home，统一按首页建标签，避免出现两个“首页”
     const path = location.pathname === '/' ? '/home' : location.pathname;
-    const builtin = BUILTIN_TITLES[path];
-    const title = isHome
-      ? t('首页')
-      : builtin
-        ? t(builtin)
-        : (resolveMenuTitle(flatMenus, path, '') || path);
+    const title = resolveTabTitle(path, flatMenus, t, path);
     const tab = createTab(path, location.pathname + location.search, title);
     setTabs((prev) => {
       const index = prev.findIndex((item) => item.id === tab.id);
@@ -133,26 +122,46 @@ export default function Layout() {
     setActiveTabId(tab.id);
   }, [location.pathname, location.search, flatMenus, t]);
 
+  // 菜单加载完成和切换界面语言后，非激活标签也要同步标题；旧会话恢复的
+  // 菜单名或内部标题不能继续显示过期文案。
+  useEffect(() => {
+    setTabs((prev) => {
+      let changed = false;
+      const next = prev.map((tab) => {
+        const title = resolveTabTitle(tab.path, flatMenus, t, tab.title);
+        if (title === tab.title) return tab;
+        changed = true;
+        return { ...tab, title };
+      });
+      if (!changed) return prev;
+      saveTabs(next);
+      return next;
+    });
+  }, [flatMenus, t]);
+
   const activateTab = (tab: TabItem) => {
     if (tab.id === activeTabId) return;
+    setPendingRefresh('');
     navigate(tab.fullPath);
   };
 
   const closeTabAndNavigate = (id: string) => {
-    setTabs((prev) => {
-      const result = closeTab(prev, id, activeTabId);
-      saveTabs(result.tabs);
-      if (result.nextActiveId) {
-        setActiveTabId(result.nextActiveId);
-        const next = result.tabs.find((item) => item.id === result.nextActiveId);
-        if (next) navigate(next.fullPath);
-      }
-      return result.tabs;
-    });
+    setPendingRefresh('');
+    const result = closeTab(tabs, id, activeTabId);
+    if (result.tabs.length === tabs.length) return;
+    setTabs(result.tabs);
+    saveTabs(result.tabs);
+    if (result.nextActiveId) {
+      setActiveTabId(result.nextActiveId);
+      const next = result.tabs.find((item) => item.id === result.nextActiveId);
+      if (next) navigate(next.fullPath);
+    }
   };
 
   const closeAll = () => {
+    setPendingRefresh('');
     const remaining = closeAllTabs(tabs);
+    if (remaining.length === tabs.length) return;
     setTabs(remaining);
     saveTabs(remaining);
     if (remaining.length) {
@@ -164,10 +173,71 @@ export default function Layout() {
     }
   };
 
-  const closeOthers = (id: string) => {
+  const closeOthersAndNavigate = (id: string) => {
+    setPendingRefresh('');
     const remaining = closeOtherTabs(tabs, id);
+    if (remaining.length === tabs.length) return;
     setTabs(remaining);
     saveTabs(remaining);
+    const target = remaining.find((tab) => tab.id === id);
+    if (target && target.id !== activeTabId) {
+      setActiveTabId(target.id);
+      navigate(target.fullPath);
+    }
+  };
+
+  // 刷新目标标签：等路由切到目标后再重建内容，避免先重建旧页面再跳转。
+  useEffect(() => {
+    if (!pendingRefresh || activeTabId !== pendingRefresh) return;
+    setPendingRefresh('');
+    setRefreshVersion((value) => value + 1);
+  }, [pendingRefresh, activeTabId]);
+
+  const openTabMenu = (event: ReactMouseEvent | ReactKeyboardEvent, tab: TabItem) => {
+    event.preventDefault();
+    event.stopPropagation();
+    let x = 0;
+    let y = 0;
+    if (event.type === 'contextmenu' && 'clientX' in event) {
+      x = event.clientX;
+      y = event.clientY;
+    } else {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      x = rect.left + 4;
+      y = rect.bottom;
+    }
+    setTabMenu({ tabId: tab.id, x, y });
+  };
+
+  const closeTabMenu = useCallback(() => setTabMenu(null), []);
+
+  const handleTabMenuAction = (action: TabMenuAction, tab: TabItem) => {
+    if (action === 'refresh') {
+      if (tab.id !== activeTabId) navigate(tab.fullPath);
+      setPendingRefresh(tab.id);
+      return;
+    }
+    if (action === 'close') {
+      closeTabAndNavigate(tab.id);
+      return;
+    }
+    if (action === 'closeOthers') {
+      closeOthersAndNavigate(tab.id);
+      return;
+    }
+    closeAll();
+  };
+
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLSpanElement>, tab: TabItem) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      openTabMenu(event, tab);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      activateTab(tab);
+    }
   };
 
   const [isNarrow, setIsNarrow] = useState(false);
@@ -240,7 +310,7 @@ export default function Layout() {
   const breadcrumb = useMemo(() => {
     const path = normalizePath(location.pathname);
     if (isHomePath(path)) return [{ title: t('首页'), path: '/home' }];
-    const builtin = BUILTIN_TITLES[path];
+    const builtin = builtinTitleKey(path);
     if (builtin) return [{ title: t(builtin), path }];
     const hit = flatMenus.find((m) => normalizePath(m.path).toLowerCase() === path.toLowerCase())
       ?? flatMenus.find((m) => isMenuActive(path, m.path) && m.path);
@@ -517,22 +587,40 @@ export default function Layout() {
 
         {/* 标签页 */}
         {tabs.length > 0 && (
-          <div className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1" data-testid="tabs">
+          <div
+            className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1"
+            data-testid="tabs"
+            role="tablist"
+            aria-label={t('标签页')}
+          >
             {tabs.map((tab) => (
               <span
                 key={tab.id}
+                role="tab"
+                tabIndex={0}
+                aria-selected={tab.id === activeTabId}
+                aria-haspopup="menu"
+                data-testid="tab"
+                data-tab-id={tab.id}
                 className={cn(
-                  'inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs',
+                  'inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs outline-none',
                   tab.id === activeTabId ? 'border-primary bg-primary text-primary-foreground' : 'bg-card',
+                  'focus-visible:ring-2 focus-visible:ring-ring',
                 )}
+                onClick={() => activateTab(tab)}
+                onKeyDown={(event) => handleTabKeyDown(event, tab)}
+                onContextMenu={(event) => openTabMenu(event, tab)}
               >
-                <button type="button" onClick={() => activateTab(tab)} className="max-w-40 truncate">{tab.title}</button>
+                <span className="max-w-40 truncate">{tab.title}</span>
                 {tab.closable ? (
                   <button
                     type="button"
                     data-testid="tab-close"
                     className="opacity-70 hover:opacity-100"
-                    onClick={() => closeTabAndNavigate(tab.id)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      closeTabAndNavigate(tab.id);
+                    }}
                     aria-label={t('关闭')}
                   >
                     ×
@@ -540,23 +628,12 @@ export default function Layout() {
                 ) : null}
               </span>
             ))}
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => window.location.reload()} title={t('刷新当前页')}>
-                {t('刷新')}
-              </Button>
-              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => closeOthers(activeTabId)}>
-                {t('关闭其他')}
-              </Button>
-              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={closeAll}>
-                {t('关闭全部')}
-              </Button>
-            </div>
           </div>
         )}
 
         {/* 内容：2K/4K 居中限宽，手机内边距收窄 */}
         <main className="flex-1 overflow-auto p-2 md:p-4">
-          <div className="mx-auto w-full max-w-[1680px] 2xl:max-w-[1800px]">
+          <div key={refreshVersion} className="mx-auto w-full max-w-[1680px] 2xl:max-w-[1800px]">
             {matchAdminUserPath(location.pathname) ? <UserNav /> : null}
             <Outlet />
           </div>
@@ -564,6 +641,7 @@ export default function Layout() {
       </div>
 
       <AiAssistant />
+      <TabContextMenu tabs={tabs} request={tabMenu} onClose={closeTabMenu} onAction={handleTabMenuAction} />
     </div>
   );
 }
