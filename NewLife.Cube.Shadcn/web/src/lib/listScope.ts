@@ -92,6 +92,25 @@ export interface ListParamOptions {
 }
 
 /**
+ * 合并查询参数：多选数组统一为后端约定的逗号串，空数组直接移除。
+ *
+ * 控件层已把多选转为逗号串；这里再兜底一次，避免未来新控件或外部调用
+ * 传入数组时被序列化成 `roleId[0]=...`。
+ */
+function mergeListValues(target: Record<string, unknown>, source?: Record<string, unknown> | null) {
+  if (!source) return;
+  for (const [key, value] of Object.entries(source)) {
+    if (Array.isArray(value)) {
+      const joined = value.map(String).join(',');
+      if (joined) target[key] = joined;
+      else delete target[key];
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
+/**
  * 合并列表查询参数，并强制保留入口作用域
  *
  * 作用域最后写入，搜索表单或附加参数中的同名项不能覆盖入口 tenantId。
@@ -102,12 +121,12 @@ export interface ListParamOptions {
  */
 export function buildListParams(scope: PageScope, options: ListParamOptions = {}): Record<string, unknown> {
   const params: Record<string, unknown> = {};
-  if (options.search) Object.assign(params, options.search);
+  mergeListValues(params, options.search);
   if (options.sort) {
     params.sort = options.sort.field;
     params.desc = options.sort.desc;
   }
-  if (options.extra) Object.assign(params, options.extra);
+  mergeListValues(params, options.extra);
   if (scope.tenantId) {
     // 真实 /meta 可能下发 TenantId 搜索项；路由作用域存在时先剔除所有大小写变体，只保留唯一 tenantId
     for (const key of Object.keys(params)) {

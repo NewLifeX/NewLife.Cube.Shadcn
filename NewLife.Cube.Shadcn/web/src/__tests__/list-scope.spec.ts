@@ -67,6 +67,22 @@ describe('租户列表入口作用域', () => {
     expect(pageScopeKey(empty)).toBe('');
     expect(buildListParams(empty, { search: { q: 'x' } })).toEqual({ q: 'x' });
   });
+
+  it('多选数组归一为逗号串，空数组移除', () => {
+    const params = buildListParams(parsePageScope('?tenantId=5'), {
+      search: { RoleId: [5, 6], DepartmentId: [], Name: '小牧' },
+      extra: { TagIds: [1, 2], Empty: [] },
+    });
+
+    expect(params).toEqual({
+      RoleId: '5,6',
+      Name: '小牧',
+      TagIds: '1,2',
+      tenantId: '5',
+    });
+    expect(Object.keys(params)).not.toContain('DepartmentId');
+    expect(Object.keys(params)).not.toContain('Empty');
+  });
 });
 
 describe('确认/异步操作作用域快照', () => {
