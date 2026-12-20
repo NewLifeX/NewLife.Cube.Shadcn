@@ -83,6 +83,12 @@ export function searchField(page: Page, label: string) {
     .first();
 }
 
+/** 打开列表页「高级」菜单（导入导出的唯一入口） */
+export async function openAdvancedMenu(page: Page) {
+  await page.getByTestId('advanced-menu-trigger').click();
+  await expect(page.getByRole('menu')).toBeVisible();
+}
+
 /** 表单项容器（FormPanel 按 data-field 输出） */
 export function formField(dialog: ReturnType<Page['getByTestId']>, label: string) {
   return dialog.locator('[data-field]').filter({ hasText: new RegExp(`^${label}`) }).first();

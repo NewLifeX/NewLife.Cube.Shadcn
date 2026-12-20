@@ -5,7 +5,7 @@
  * 通知 → 个人中心/安全中心 → 退出登录。每一步都校验真实数据或请求。
  */
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, searchField } from './helpers';
+import { ADMIN, openAdvancedMenu, searchField } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -168,7 +168,7 @@ test('《皮肤功能清单》§6.4 手工冒烟全链路', async ({ page }) => 
     });
 
     await test.step('7. 导出 CSV 产生真实下载且文件名为 .csv', async () => {
-      await page.getByRole('button', { name: '导出' }).click();
+      await openAdvancedMenu(page);
       const requestPromise = page.waitForRequest((req) => req.url().includes('/export'), { timeout: 20_000 });
       const downloadPromise = page.waitForEvent('download', { timeout: 20_000 });
       await page.getByRole('menuitem', { name: '导出 CSV' }).click();

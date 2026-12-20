@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, openMenu, searchField } from './helpers';
+import { login, openAdvancedMenu, openMenu, searchField } from './helpers';
 import { buildZip } from './zip';
 
 test.describe('实体列表与表单', () => {
@@ -79,17 +79,20 @@ test.describe('实体列表与表单', () => {
   });
 
   test('开发模式展示备份/还原/清空等操作', async ({ page }) => {
-    // 导出与导入是独立工具栏按钮，备份/还原等开发操作收在高级菜单
-    await expect(page.getByRole('button', { name: '导出' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '导入' })).toBeVisible();
-    await page.getByRole('button', { name: '高级' }).click();
+    // 导入导出是高级菜单的唯一入口；工具栏不再另摆常驻按钮
+    await expect(page.getByRole('button', { name: '导出', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '导入', exact: true })).toHaveCount(0);
+    await openAdvancedMenu(page);
+    for (const item of ['导出 Excel', '导出 CSV', '导出 JSON', '导出 XML', '导出 Zip', '导入']) {
+      await expect(page.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
+    }
     for (const item of ['备份', '还原', '备份导出', '清空数据表']) {
       await expect(page.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
     }
   });
 
   test('导出 Zip 触发 zip 下载', async ({ page }) => {
-    await page.getByRole('button', { name: '导出' }).click();
+    await openAdvancedMenu(page);
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('menuitem', { name: '导出 Zip' }).click();
     const download = await downloadPromise;
@@ -102,8 +105,11 @@ test.describe('实体列表与表单', () => {
     const id = 9_600_000 + (Date.now() % 90_000);
     const csv = `Id,Name,DisplayName,Password\n${id},${name},Zip导入,admin123\n`;
 
-    await page.getByRole('button', { name: '导入' }).click();
-    await page.locator('input[type="file"][accept*="zip"]').setInputFiles({
+    await openAdvancedMenu(page);
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.getByRole('menuitem', { name: '导入', exact: true }).click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles({
       name: 'users.zip',
       mimeType: 'application/zip',
       buffer: buildZip([{ name: 'users.csv', content: csv }]),

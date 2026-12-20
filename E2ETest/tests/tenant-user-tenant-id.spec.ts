@@ -1,6 +1,6 @@
 // 隔离 mock 浏览器：不启动后端/数据库，验证租户成员列表始终携带入口 tenantId
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { openMenu, searchField } from './helpers';
+import { openAdvancedMenu, openMenu, searchField } from './helpers';
 
 interface ListCall {
   tenantId: string | null;
@@ -598,7 +598,7 @@ test('租户作用域：仅租户条件不能删除全部，业务关键字后�
     const url = new URL(request.url());
     return url.pathname === '/api/Admin/TenantUser/export';
   });
-  await page.getByRole('button', { name: '导出' }).click();
+  await openAdvancedMenu(page);
   await page.getByRole('menuitem', { name: '导出 CSV' }).click();
   const exported = await exportRequest;
   const exportParams = [...new URL(exported.url()).searchParams.entries()].filter(([key]) => key.toLowerCase() === 'tenantid');
@@ -722,7 +722,7 @@ test('普通其他实体页 URL tenantId 不注入列表、导出与删除全部
 
   // 导出沿用普通实体原筛选，不额外注入 URL tenantId
   const exportRequest = page.waitForRequest((event) => new URL(event.url()).pathname === '/api/Admin/User/export');
-  await page.getByRole('button', { name: '导出' }).click();
+  await openAdvancedMenu(page);
   await page.getByRole('menuitem', { name: '导出 CSV' }).click();
   const exported = await exportRequest;
   const exportParams = new URL(exported.url()).searchParams;

@@ -5,7 +5,7 @@
  * 导入：Csv 真实落库；非法文件给出明确错误。
  */
 import { expect, test } from '@playwright/test';
-import { apiDelete, apiFind, login, searchField, uniqueName } from './helpers';
+import { apiDelete, apiFind, login, openAdvancedMenu, searchField, uniqueName } from './helpers';
 
 const USER = '/api/Admin/User';
 
@@ -30,7 +30,7 @@ test.describe('导出与导入', () => {
       await page.getByTestId('search-bar').getByRole('button', { name: '搜索', exact: true }).click();
       await expect(page.getByTestId('data-table')).toBeVisible();
 
-      await page.getByRole('button', { name: '导出' }).click();
+      await openAdvancedMenu(page);
       const reqPromise = page.waitForRequest((req) => req.url().includes('/export'), { timeout: 20_000 });
       const downloadPromise = page.waitForEvent('download', { timeout: 20_000 });
       await page.getByRole('menuitem', { name: item.label }).click();
@@ -57,7 +57,11 @@ test.describe('导出与导入', () => {
     await page.goto('/Admin/User');
     await expect(page.getByTestId('data-table')).toBeVisible();
 
-    await page.getByTestId('import-input').setInputFiles({
+    await openAdvancedMenu(page);
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.getByRole('menuitem', { name: '导入', exact: true }).click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles({
       name: 'users.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from(csv, 'utf-8'),
@@ -82,7 +86,11 @@ test.describe('导出与导入', () => {
     await page.goto('/Admin/User');
     await expect(page.getByTestId('data-table')).toBeVisible();
 
-    await page.getByTestId('import-input').setInputFiles({
+    await openAdvancedMenu(page);
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.getByRole('menuitem', { name: '导入', exact: true }).click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles({
       name: 'broken.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer: Buffer.from('this is not a real workbook', 'utf-8'),

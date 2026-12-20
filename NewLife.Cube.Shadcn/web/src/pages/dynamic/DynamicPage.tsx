@@ -880,6 +880,11 @@ export default function DynamicPage() {
   const hasBusinessSearch = hasIndependentBusinessFilter(searchRef.current, { excludeTenant: isTenantMemberPage });
   // 租户成员页没有有效路由 tenantId 时不放行危险操作；其他实体页的 TenantId 仍算有效业务筛选
   const canDeleteAll = page.canDelete && hasBusinessSearch && (!isTenantMemberPage || !!pageScope.tenantId);
+  // 导入属于写入动作：必须同时具备新增权限且页面不是只读（导出只读页仍可用）
+  const canImportAction = page.canImport && page.canAdd && page.pageSetting?.isReadOnly !== true;
+  const hasExportImportActions = page.canExport || canImportAction;
+  // 导入导出统一收在「高级」菜单；没有任何可用动作时不摆空入口
+  const hasAdvancedMenu = page.canExport || canImportAction || canDeleteAll || page.canDevelop;
   const fallbackTitle = page.entity?.displayName || routePath.split('/').filter(Boolean).pop() || '';
   const header = resolveListHeader(flatMenus, routePath, fallbackTitle);
 
@@ -996,27 +1001,6 @@ export default function DynamicPage() {
             <Plus className="mr-1 h-3.5 w-3.5" />{t('新增')}
           </Button>
         )}
-        {page.canImport && (
-          <Button variant="outline" size="sm" onClick={() => importRef.current?.click()}>
-            <Upload className="mr-1 h-3.5 w-3.5" />{t('导入')}
-          </Button>
-        )}
-        {page.canExport && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
-                <Download className="mr-1 h-3.5 w-3.5" />{t('导出')}<ChevronDown className="ml-1 h-3.5 w-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {EXPORT_FORMATS.map((format) => (
-                <DropdownMenuItem key={format.key} onClick={() => void exportFile(format.key)}>
-                  <Download className="mr-2 h-3.5 w-3.5" />{t(format.label)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
 
         {/* 后端声明的自定义按钮（非批量） */}
         {page.toolbar.filter((item) => !batchActions.includes(item)).map((item) => {
@@ -1076,76 +1060,91 @@ export default function DynamicPage() {
 
         <div className="flex-1" />
 
-        {/* 高级菜单：删除全部 → 开发 */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm">{t('高级')} <ChevronDown className="ml-1 h-3.5 w-3.5" /></Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {canDeleteAll && (
-              <>
-                <DropdownMenuItem
-                  className="text-destructive"
-                  onClick={() => {
-                    // 确认时使用的筛选条件在这里固化，切换租户后不得重新计算或扩大范围
-                    const params = buildListParams(pageScope, { search: searchRef.current });
-                    const businessSearch = hasIndependentBusinessFilter(searchRef.current, { excludeTenant: isTenantMemberPage });
-                    const routeScopeValid = !isTenantMemberPage || !!pageScope.tenantId;
-                    if (!businessSearch || !routeScopeValid) return;
-                    openConfirm(
-                      { title: t('删除全部'), message: t('确定删除当前筛选条件下的全部数据吗？'), danger: true, confirmText: t('删除') },
-                      async (operation, isActive) => {
-                        if (!businessSearch || !routeScopeValid || !isActive() || !isOperationCurrent(operation)) return;
-                        await usePage.getState().deleteAll(params);
-                        if (!isActive() || !isOperationCurrent(operation)) return;
-                        toast.success(t('删除成功'));
-                        loadData();
-                      },
-                    );
-                  }}
-                >
-                  <Trash2 className="mr-2 h-3.5 w-3.5" />{t('删除全部')}
+        {/* 高级菜单：导入导出唯一入口 → 删除全部 → 开发 */}
+        {hasAdvancedMenu && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" data-testid="advanced-menu-trigger">
+                {t('高级')} <ChevronDown className="ml-1 h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {page.canExport && EXPORT_FORMATS.map((format) => (
+                <DropdownMenuItem key={format.key} onClick={() => void exportFile(format.key)}>
+                  <Download className="mr-2 h-3.5 w-3.5" />{t(format.label)}
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            {page.canDevelop && (
-              <>
-                <DropdownMenuItem onClick={() => void develop('Backup')}>{t('备份')}</DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() =>
-                    openConfirm(
-                      { title: t('还原数据'), message: t('确定使用备份还原数据表吗？当前数据会被覆盖。'), danger: true, confirmText: t('还原') },
-                      async (_operation, isActive) => develop('Restore', isActive),
-                    )
-                  }
-                >
-                  {t('还原')}
+              ))}
+              {canImportAction && (
+                <DropdownMenuItem onClick={() => importRef.current?.click()}>
+                  <Upload className="mr-2 h-3.5 w-3.5" />{t('导入')}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void develop('BackupAndExport')}>{t('备份导出')}</DropdownMenuItem>
-                {!hasSearch && (
+              )}
+              {canDeleteAll && (
+                <>
+                  {hasExportImportActions && <DropdownMenuSeparator />}
                   <DropdownMenuItem
                     className="text-destructive"
+                    onClick={() => {
+                      // 确认时使用的筛选条件在这里固化，切换租户后不得重新计算或扩大范围
+                      const params = buildListParams(pageScope, { search: searchRef.current });
+                      const businessSearch = hasIndependentBusinessFilter(searchRef.current, { excludeTenant: isTenantMemberPage });
+                      const routeScopeValid = !isTenantMemberPage || !!pageScope.tenantId;
+                      if (!businessSearch || !routeScopeValid) return;
+                      openConfirm(
+                        { title: t('删除全部'), message: t('确定删除当前筛选条件下的全部数据吗？'), danger: true, confirmText: t('删除') },
+                        async (operation, isActive) => {
+                          if (!businessSearch || !routeScopeValid || !isActive() || !isOperationCurrent(operation)) return;
+                          await usePage.getState().deleteAll(params);
+                          if (!isActive() || !isOperationCurrent(operation)) return;
+                          toast.success(t('删除成功'));
+                          loadData();
+                        },
+                      );
+                    }}
+                  >
+                    <Trash2 className="mr-2 h-3.5 w-3.5" />{t('删除全部')}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {page.canDevelop && (
+                <>
+                  {(hasExportImportActions || canDeleteAll) && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onClick={() => void develop('Backup')}>{t('备份')}</DropdownMenuItem>
+                  <DropdownMenuItem
                     onClick={() =>
                       openConfirm(
-                        {
-                          title: t('清空数据表'),
-                          message: t('确定清空数据表全部数据吗？此操作不可恢复！'),
-                          requireText: 'DELETE',
-                          danger: true,
-                          confirmText: t('清空'),
-                        },
-                        async (_operation, isActive) => develop('Clear', isActive),
+                        { title: t('还原数据'), message: t('确定使用备份还原数据表吗？当前数据会被覆盖。'), danger: true, confirmText: t('还原') },
+                        async (_operation, isActive) => develop('Restore', isActive),
                       )
                     }
                   >
-                    <Wrench className="mr-2 h-3.5 w-3.5" />{t('清空数据表')}
+                    {t('还原')}
                   </DropdownMenuItem>
-                )}
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+                  <DropdownMenuItem onClick={() => void develop('BackupAndExport')}>{t('备份导出')}</DropdownMenuItem>
+                  {!hasSearch && (
+                    <DropdownMenuItem
+                      className="text-destructive"
+                      onClick={() =>
+                        openConfirm(
+                          {
+                            title: t('清空数据表'),
+                            message: t('确定清空数据表全部数据吗？此操作不可恢复！'),
+                            requireText: 'DELETE',
+                            danger: true,
+                            confirmText: t('清空'),
+                          },
+                          async (_operation, isActive) => develop('Clear', isActive),
+                        )
+                      }
+                    >
+                      <Wrench className="mr-2 h-3.5 w-3.5" />{t('清空数据表')}
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <input
           ref={importRef}
           type="file"
