@@ -6,13 +6,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: write
   id-token: write
 
+# 打 tag 前先在目标提交上跑通 test.yml 与 E2E；发布链路只负责构建、打包、推送与创建 GitHub Release。
 jobs:
   build-publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       # 只判断 secret 是否存在，令牌本身只出现在发布步骤
       HAS_NUGET_KEY: ${{ (secrets.NUGET_KEY || secrets.NUGET_API_KEY) != '' }}
@@ -45,6 +47,8 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: |
+          6.x
+          7.x
           8.x
           9.x
           10.x
@@ -59,6 +63,13 @@ jobs:
     - name: Pack
       run: dotnet pack --no-build --version-suffix ${{ env.VERSION }} -c Release -o out NewLife.Cube.Shadcn/NewLife.Cube.Shadcn.csproj
 
+    - name: Verify packages
+      run: |
+        ls out/NewLife.Cube.Shadcn.*.nupkg >/dev/null
+        ls out/NewLife.Cube.Shadcn.*.snupkg >/dev/null
+        echo "已生成 NuGet 包："
+        ls -1 out
+
     # 两条发布通道：
     #   1) 仓库 Secrets 配了 NUGET_KEY（或 NUGET_API_KEY）时优先用长期 API Key，兼容每月轮换的旧流程；
     #   2) 未配置时才走 OIDC 可信发布（nuget.org 上需为 NewLifeX/NewLife.Cube.Shadcn 的发布工作流建策略）。
@@ -70,10 +81,13 @@ jobs:
         user: BigStone
 
     - name: Publish to GitHub Packages
+      id: ghpackages
+      continue-on-error: true
       run: |
         dotnet nuget push ./out/*.nupkg --skip-duplicate --source https://nuget.pkg.github.com/NewLifeX/index.json --api-key ${{ github.token }}
 
     - name: Publish to NuGet.org
+      id: nuget
       env:
         NUGET_API_KEY: ${{ secrets.NUGET_KEY || secrets.NUGET_API_KEY || steps.nuget-login.outputs.NUGET_API_KEY }}
       run: |
@@ -82,3 +96,72 @@ jobs:
           exit 1
         fi
         dotnet nuget push ./out/*.nupkg --skip-duplicate --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
+
+    - name: Create GitHub Release
+      id: release
+      # 仅 tag 推送时创建；手工触发只发包，不生成与版本不符的 Release
+      if: startsWith(github.ref, 'refs/tags/')
+      # 发包已完成后再创建 Release；失败只告警，末尾摘要会明确标红
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+
+        tag="$GITHUB_REF_NAME"
+        repo="$GITHUB_REPOSITORY"
+
+        # 幂等：同 tag 已有 Release 就直接跳过，失败重跑不会报错
+        if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+          echo "Release $tag 已存在，跳过"
+          exit 0
+        fi
+
+        # 发布说明优先取 ChangeLog.md 中当前版本段落（标题形如 "## v1.1.2026.1221 (2026-12-21)"）
+        version="${tag#v}"
+        notes="$RUNNER_TEMP/release-notes.md"
+        awk -v ver="$version" '
+          index($0, "## v" ver) == 1 { printing = 1 }
+          printing && /^## / && index($0, "## v" ver) != 1 { exit }
+          printing { print }
+        ' ChangeLog.md > "$notes"
+
+        args=(release create "$tag" --repo "$repo" --title "$tag" --verify-tag)
+        if [ -s "$notes" ]; then
+          args+=(--notes-file "$notes")
+          echo "发布说明取自 ChangeLog.md 的 $version 段落"
+        else
+          args+=(--generate-notes)
+          echo "ChangeLog.md 未找到 $version 段落，改用自动生成说明"
+        fi
+
+        shopt -s nullglob
+        assets=(out/*.nupkg out/*.snupkg)
+        args+=("${assets[@]}")
+
+        gh "${args[@]}"
+        echo "已创建 Release $tag，附加资产 ${#assets[@]} 个"
+
+    - name: Publish Summary
+      if: always()
+      run: |
+        mark() {
+          case "$1" in
+            success) echo "✅" ;;
+            failure) echo "⚠️" ;;
+            skipped) echo "⏭" ;;
+            cancelled) echo "⛔" ;;
+            *) echo "❔" ;;
+          esac
+        }
+        {
+          echo "### 发布结果"
+          echo ""
+          echo "| 渠道 | 结果 |"
+          echo "| --- | --- |"
+          echo "| GitHub Packages | $(mark '${{ steps.ghpackages.outcome }}') ${{ steps.ghpackages.outcome }} |"
+          echo "| NuGet.org | $(mark '${{ steps.nuget.outcome }}') ${{ steps.nuget.outcome }} |"
+          echo "| GitHub Release | $(mark '${{ steps.release.outcome }}') ${{ steps.release.outcome }} |"
+          echo ""
+          echo "> GitHub Release 仅 tag 推送时创建；手工触发只发包。"
+        } >> "$GITHUB_STEP_SUMMARY"

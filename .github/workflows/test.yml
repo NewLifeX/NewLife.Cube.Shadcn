@@ -10,6 +10,7 @@ on:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
     - name: Checkout
@@ -33,7 +34,7 @@ jobs:
       working-directory: NewLife.Cube.Shadcn/web
       run: pnpm install --frozen-lockfile
 
-    # build 内部先执行 vite build 生成 auto-imports 声明，再跑 vue-tsc
+    # build 先执行 tsc -b 类型检查（含单测文件），再 vite build 生成 wwwroot 嵌入资源
     - name: Build web
       working-directory: NewLife.Cube.Shadcn/web
       run: pnpm build
@@ -46,6 +47,8 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: |
+          6.x
+          7.x
           8.x
           9.x
           10.x
