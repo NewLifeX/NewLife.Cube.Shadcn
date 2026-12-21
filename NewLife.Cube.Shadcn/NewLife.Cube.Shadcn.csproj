@@ -69,6 +69,10 @@
   <ItemGroup Condition="'$(UseLocalNewLifeSource)' != 'true'">
     <PackageReference Include="NewLife.Cube" Version="6.17.2026.1220-beta1609" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 直接引用 Core：导入 build/NewLife.Core.props，使本包 Locales/*.yml 自动编译进词表 -->
+    <PackageReference Include="NewLife.Core" Version="12.1.2026.1209-beta0232" />
+  </ItemGroup>
 
   <ItemGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.100">

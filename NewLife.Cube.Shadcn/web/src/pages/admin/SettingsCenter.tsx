@@ -1,7 +1,7 @@
 /**
  * 设置中心（H-04）
  *
- * 5 个单对象配置（站点/系统/Cube/星标/XCode 参数）直接在页内渲染；
+ * 6 个单对象配置（站点/系统/Cube/Shadcn/星标/XCode 参数）直接在页内渲染；
  * 4 个列表型配置（邮件/短信/OAuth/参数）跳转通用实体页。
  * 保存走 ConfigPage：`GET {type}` + `PUT {type}`（`/api` 前缀）。
  */
@@ -15,6 +15,7 @@ import { useT } from '@/stores/app';
 /** 单对象配置 */
 const SINGLE_PAGES = [
   { type: '/Admin/Cube', label: 'Cube 设置', description: '站点、AI、上传、安全与开发开关' },
+  { type: '/Admin/Shadcn', label: 'Shadcn 皮肤设置', description: '站点默认明暗主题与 Shadcn 专属外观' },
   { type: '/Admin/Core', label: '系统设置', description: '运行参数、日志、备份与网络' },
   { type: '/Admin/Star', label: '星标设置', description: '星标路由与默认页' },
   { type: '/Admin/Sys', label: '安全设置', description: '会话、密码与验证策略' },
@@ -37,7 +38,7 @@ export default function SettingsCenter() {
     <div className="space-y-3" data-testid="settings-center">
       <div>
         <h1 className="text-lg font-semibold">{t('设置中心')}</h1>
-        <p className="text-xs text-muted-foreground">{t('5 个单对象配置 + 4 个列表型配置；保存后立即生效，部分开关需刷新页面。')}</p>
+        <p className="text-xs text-muted-foreground">{t('6 个单对象配置 + 4 个列表型配置；保存后立即生效，部分开关需刷新页面。')}</p>
       </div>
 
       <Tabs defaultValue={SINGLE_PAGES[0].type}>

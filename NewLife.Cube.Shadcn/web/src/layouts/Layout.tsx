@@ -262,6 +262,8 @@ export default function Layout() {
         if (res.data) setSite(res.data);
       })
       .catch(() => {});
+    // 登录后读取 Shadcn 皮肤默认主题：仅用户未主动选择主题时生效，失败静默回退
+    void useAppStore.getState().fetchSkinSetting();
     if (!useUserStore.getState().userInfo) fetchUserInfo().catch(() => {});
     // 只在布局挂载时加载一次；用户资料由登录流程负责刷新
     // eslint-disable-next-line react-hooks/exhaustive-deps

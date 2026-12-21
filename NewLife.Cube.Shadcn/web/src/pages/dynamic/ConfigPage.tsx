@@ -16,6 +16,7 @@ import ConfirmDialog from '@/components/ui/confirm-dialog';
 import { ErrorState, LoadingPage, UnsupportedPage } from '@/pages/status/StatusPages';
 import { sanitizeRichFields } from '@/lib/richText';
 import { validateJsonFields } from '@/lib/fieldControls';
+import { unwrapConfigPayload } from '@/lib/configPayload';
 import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
 import { useT } from '@/stores/app';
@@ -72,9 +73,9 @@ export default function ConfigPage({ type, title, onSaved }: ConfigPageProps) {
       setFields(resolveWidgets(form));
       setEntityName(data.entity?.displayName ?? data.entity?.name ?? '');
       const detail = await api.client.get<Record<string, unknown>>(type);
-      const raw = detail.data as Record<string, unknown> | undefined;
-      setModel((raw ?? {}) as Record<string, unknown>);
-      initial.current = snapshot((raw ?? {}) as Record<string, unknown>);
+      const raw = unwrapConfigPayload(detail?.data);
+      setModel(raw);
+      initial.current = snapshot(raw);
       if (!form.length) setError('__no_meta__');
     } catch (err) {
       setError((err as Error)?.message || t('加载失败'));

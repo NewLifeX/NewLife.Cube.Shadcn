@@ -166,9 +166,10 @@ export const EXTRA_EN: Record<string, string> = {
   权限串: 'Permission string',
   '权限串来自用户的角色并集，实际按钮显隐以服务端 /meta 与权限位为准。':
     'The permission string is the union of the user roles; actual button visibility follows server /meta and permission bits.',
-  '5 个单对象配置 + 4 个列表型配置；保存后立即生效，部分开关需刷新页面。':
-    '5 single-object configs + 4 list configs. Changes apply immediately; some switches need a refresh.',
+  '6 个单对象配置 + 4 个列表型配置；保存后立即生效，部分开关需刷新页面。':
+    '6 single-object configs + 4 list configs. Changes apply immediately; some switches need a refresh.',
   'Cube 设置': 'Cube settings',
+  'Shadcn 皮肤设置': 'Shadcn skin settings',
   系统设置: 'System settings',
   星标设置: 'Star settings',
   安全设置: 'Security settings',
@@ -177,6 +178,7 @@ export const EXTRA_EN: Record<string, string> = {
   '列表型配置复用通用实体页：搜索、分页、增删改与导入导出一致。':
     'List configs reuse the generic entity page: search, paging, CRUD and import/export.',
   '站点、AI、上传、安全与开发开关': 'Site, AI, upload, security and development switches',
+  '站点默认明暗主题与 Shadcn 专属外观': 'Site default light/dark theme and Shadcn appearance',
   '运行参数、日志、备份与网络': 'Runtime, logging, backup and network',
   星标路由与默认页: 'Star routes and default page',
   '会话、密码与验证策略': 'Session, password and verification policy',

@@ -3,11 +3,13 @@
  *
  * 主题与语言写入 localStorage，刷新后保持；站点配置来自匿名接口 `/Cube/Site`，
  * 同时把站点语言（含锁定）与 AI 开关收敛到此处，供布局、登录页与 AI 助手共享。
+ * Shadcn 皮肤默认主题来自 `/api/Admin/Shadcn`，仅当用户未在本地选择过主题时应用，不写回本地。
  */
 import { useCallback } from 'react';
 import { create } from 'zustand';
 import type { SiteConfig, SiteLanguage } from '@newlifex/cube';
 import { normalizeLanguage, restoreLanguage, setLanguage as applyLanguage, translate, type CubeLang } from '@/lib/i18n';
+import { silentApi } from '@/api';
 
 /** 读取本地主题；默认跟随系统 */
 function initialDark(): boolean {
@@ -18,7 +20,33 @@ function initialDark(): boolean {
   } catch {
     /* ignore */
   }
+  return systemPrefersDark();
+}
+
+/** 系统当前是否偏好深色 */
+function systemPrefersDark(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
+}
+
+/** 用户是否已在本地主动选择过主题（未选择时允许应用站点默认值） */
+function hasSavedTheme(): boolean {
+  try {
+    const saved = localStorage.getItem('cube-theme');
+    return saved === 'dark' || saved === 'light';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 归一化皮肤设置的默认主题
+ *
+ * @param value 后端 `DefaultTheme`，可选 system/light/dark
+ * @returns 合法值返回小写主题，非法值返回 null
+ */
+export function normalizeDefaultTheme(value: unknown): 'system' | 'light' | 'dark' | null {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return text === 'system' || text === 'light' || text === 'dark' ? text : null;
 }
 
 /** 同步 html 根节点的 dark 类（Tailwind dark 变体） */
@@ -38,12 +66,16 @@ interface AppState {
   logo: string;
   /** 站点语言策略；含锁定语言与可选语言清单 */
   siteLanguage: SiteLanguage | null;
+  /** 皮肤专属设置是否已请求过（登录后只读取一次） */
+  skinSettingLoaded: boolean;
   toggleDark: () => void;
   toggleCollapse: () => void;
   setLayout: (layout: 'side' | 'top') => void;
   setLanguage: (lang: CubeLang) => void;
   setSiteInfo: (info: { name?: string; logo?: string }) => void;
   setSite: (config: SiteConfig | null) => void;
+  /** 读取 Shadcn 皮肤专属设置；仅当用户尚未选择主题时应用站点默认明暗主题 */
+  fetchSkinSetting: () => Promise<void>;
 }
 
 /** 读取本地布局；默认侧边 */
@@ -58,7 +90,7 @@ function initialLayout(): 'side' | 'top' {
 const bootLanguage = restoreLanguage();
 applyTheme(initialDark());
 
-export const useAppStore = create<AppState>((set) => ({
+export const useAppStore = create<AppState>((set, get) => ({
   darkMode: initialDark(),
   collapsed: false,
   layout: initialLayout(),
@@ -67,6 +99,7 @@ export const useAppStore = create<AppState>((set) => ({
   siteName: '魔方管理平台',
   logo: '',
   siteLanguage: null,
+  skinSettingLoaded: false,
 
   toggleDark: () =>
     set((s) => {
@@ -121,6 +154,25 @@ export const useAppStore = create<AppState>((set) => ({
         language,
       };
     }),
+
+  fetchSkinSetting: async () => {
+    if (get().skinSettingLoaded) return;
+    set({ skinSettingLoaded: true });
+    try {
+      const res = await silentApi.client.get<Record<string, unknown>>('/Admin/Shadcn');
+      const body = (res?.data ?? {}) as Record<string, unknown>;
+      // 后端统一响应包 `{ code, data, traceId }`；兼容直接返回配置对象的形态
+      const inner = (body.data && typeof body.data === 'object' && !Array.isArray(body.data) ? body.data : body) as Record<string, unknown>;
+      const theme = normalizeDefaultTheme(inner.defaultTheme ?? inner.DefaultTheme);
+      // 请求期间用户主动切换过主题时，以本地选择为准
+      if (!theme || hasSavedTheme()) return;
+      const dark = theme === 'dark' || (theme === 'system' && systemPrefersDark());
+      applyTheme(dark);
+      set({ darkMode: dark });
+    } catch {
+      /* 皮肤设置读取失败沿用本地/系统主题，不阻塞页面 */
+    }
+  },
 }));
 
 /**

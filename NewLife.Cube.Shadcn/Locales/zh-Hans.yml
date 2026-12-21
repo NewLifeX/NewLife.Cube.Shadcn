@@ -1,0 +1,8 @@
+# 键为英文源文，缺失时运行期回退英文。
+"Shadcn skin settings": "Shadcn 皮肤设置"
+"Shadcn skin specific settings, stored in the parameter dictionary": "Shadcn 前端皮肤专属配置，数据存数据库参数字典表"
+"Default theme. light - light mode; dark - dark mode; system - follow the browser preference": "默认明暗主题。light - 浅色；dark - 深色；system - 跟随浏览器系统设置"
+"Appearance": "外观"
+"Follow system": "跟随系统"
+"Light": "浅色"
+"Dark": "深色"
