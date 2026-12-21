@@ -6,6 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { CircleX, ListX, RotateCw, X, type LucideIcon } from 'lucide-react';
 import type { TabItem } from '@newlifex/cube';
 import { clampTabMenuPosition, getTabMenuState, type TabMenuAction } from '@/lib/tabMenu';
 import { useT } from '@/stores/app';
@@ -25,11 +26,11 @@ interface TabContextMenuProps {
   onAction: (action: TabMenuAction, tab: TabItem) => void;
 }
 
-const MENU_ITEMS: { action: TabMenuAction; label: string; testId: string; danger?: boolean }[] = [
-  { action: 'refresh', label: '刷新当前', testId: 'tab-menu-refresh' },
-  { action: 'close', label: '关闭', testId: 'tab-menu-close' },
-  { action: 'closeOthers', label: '关闭其他', testId: 'tab-menu-close-others' },
-  { action: 'closeAll', label: '关闭全部', testId: 'tab-menu-close-all' },
+const MENU_ITEMS: { action: TabMenuAction; label: string; testId: string; icon: LucideIcon; danger?: boolean }[] = [
+  { action: 'refresh', label: '刷新当前', testId: 'tab-menu-refresh', icon: RotateCw },
+  { action: 'close', label: '关闭', testId: 'tab-menu-close', icon: X },
+  { action: 'closeOthers', label: '关闭其他', testId: 'tab-menu-close-others', icon: ListX },
+  { action: 'closeAll', label: '关闭全部', testId: 'tab-menu-close-all', icon: CircleX },
 ];
 
 export default function TabContextMenu({ tabs, request, onClose, onAction }: TabContextMenuProps) {
@@ -120,6 +121,7 @@ export default function TabContextMenu({ tabs, request, onClose, onAction }: Tab
     >
       {MENU_ITEMS.map((item) => {
         const enabled = state[item.action];
+        const Icon = item.icon;
         return (
           <button
             key={item.action}
@@ -135,6 +137,7 @@ export default function TabContextMenu({ tabs, request, onClose, onAction }: Tab
               'disabled:pointer-events-none disabled:opacity-50',
             )}
           >
+            <Icon className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
             {t(item.label)}
           </button>
         );
