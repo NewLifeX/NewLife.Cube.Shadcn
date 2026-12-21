@@ -1,13 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <!-- 本地联调：UseLocalNewLifeSource=true 时用同级 NewLife.Cube 源码项目替代 NuGet 包；默认仍走 NuGet 包 -->
-    <NewLifeSourceRoot Condition="'$(NewLifeSourceRoot)' == ''">$(MSBuildProjectDirectory)\..</NewLifeSourceRoot>
     <!-- 关闭 NuGet 审计：restore 查询漏洞库在网络慢时会导致长时间超时 -->
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
-  <!-- 本地联调开关：复制 local.props.example 为 local.props 后自动生效；该文件不入库 -->
-  <Import Project="$(MSBuildProjectDirectory)\..\local.props" Condition="Exists('$(MSBuildProjectDirectory)\..\local.props')" />
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
