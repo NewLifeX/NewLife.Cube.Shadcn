@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { resolveListControl, formatJsonText, formatListValue, isBooleanField, jsonPreview, type ListControl } from '@/lib/fieldControls';
 import { sanitizeHtml, isImageUrl } from '@/lib/sanitize';
 import { renderMarkdown } from '@/lib/markdown';
+import { useT } from '@/stores/app';
 
 /** 附件地址：数字按主键走下载接口，其余按原地址 */
 export function attachmentHref(value: unknown): string {
@@ -258,14 +259,18 @@ export default function CellValue({
   value,
   row,
   full = false,
+  audit = false,
   extras,
 }: {
   mapping: FieldMapping;
   value?: unknown;
   row: Record<string, unknown>;
   full?: boolean;
+  /** 审计日志列表：成功/失败用品牌化徽章，详细内容按列宽单行省略 */
+  audit?: boolean;
   extras?: CellRenderExtras;
 }) {
+  const t = useT();
   const control = resolveListControl(mapping);
   const raw = value === undefined ? preferredValue(mapping, row) : value;
   const cell = raw;
@@ -294,6 +299,23 @@ export default function CellValue({
       return <span className={cn('font-mono text-xs text-muted-foreground', className)}>{String(cell ?? '')}</span>;
     case 'bool':
       if (enableField && extras) return <EnableCell mapping={mapping} value={cell} extras={extras} />;
+      if (audit && mapping.field.name.toLowerCase() === 'success') {
+        const ok = toBool(cell);
+        return (
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold shadow-sm',
+              ok
+                ? 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-emerald-100 text-emerald-700'
+                : 'border-red-200 bg-gradient-to-br from-red-50 to-red-100 text-red-700',
+            )}
+            data-testid="audit-outcome-badge"
+          >
+            <span aria-hidden="true" className="text-[11px] leading-none">{ok ? '✓' : '✕'}</span>
+            <span>{t(ok ? '成功' : '失败')}</span>
+          </span>
+        );
+      }
       return <BooleanCell value={cell} />;
     case 'enum': {
       if (cell === null || cell === undefined || cell === '') return <span className="text-muted-foreground">-</span>;
@@ -360,6 +382,16 @@ export default function CellValue({
     case 'html': {
       const html = sanitizeHtml(String(cell ?? ''));
       if (!html) return <span className="text-muted-foreground">-</span>;
+      if (audit && mapping.field.name.toLowerCase() === 'remark') {
+        const plain = String(cell ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        return (
+          <span
+            className={cn('line-clamp-1 block max-w-none overflow-hidden text-ellipsis text-sm', className)}
+            title={plain}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        );
+      }
       return <span className={cn('line-clamp-2 block max-w-72 text-sm', className)} dangerouslySetInnerHTML={{ __html: html }} />;
     }
     case 'markdown': {

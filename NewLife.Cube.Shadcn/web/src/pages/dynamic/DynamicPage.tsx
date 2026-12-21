@@ -64,7 +64,6 @@ import api, { silentApi } from '@/api';
 // 审计日志 / 成员管理按用途单独排版（SPA-66r / SPA-63r）。必须在模块加载时注册：
 // 若放到组件 useEffect 中，直接刷新这两个地址时首次渲染取不到组件，加载 effect 又会提前返回，
 // 页面会停在“正在加载页面与元数据…”。
-registerPageComponent('/Admin/Log', AuditLogs);
 registerPageComponent('/admin/audit-logs', AuditLogs);
 registerPageComponent('/Admin/TenantUser/Manage', TenantMembers);
 registerPageComponent('/admin/tenant-members', TenantMembers);
@@ -138,6 +137,8 @@ interface ConfirmOptions {
 export default function DynamicPage() {
   const location = useLocation();
   const routePath = location.pathname;
+  /** 审计日志列表沿用通用表格元数据顺序，只额外启用成功/失败徽章与详情满列显示 */
+  const auditMode = routePath.replace(/\/+$/, '').toLowerCase() === '/admin/log';
   // 仅租户成员入口启用路由 tenantId 作用域；普通实体 URL 上的 tenantId 按原逻辑保留，不强制覆盖筛选
   const isTenantMemberPage = isTenantMemberPath(routePath);
   const pageScope = useMemo(
@@ -933,7 +934,7 @@ export default function DynamicPage() {
         extras: { type: routePath, fields: listFields, rows: page.tableData, pkField },
       });
     }
-    return <CellValue mapping={mapping} row={row} extras={{ ...enableExtras, recordKey: getFieldValue(row, pkField) }} />;
+    return <CellValue mapping={mapping} row={row} audit={auditMode} extras={{ ...enableExtras, recordKey: getFieldValue(row, pkField) }} />;
   };
 
   return (
