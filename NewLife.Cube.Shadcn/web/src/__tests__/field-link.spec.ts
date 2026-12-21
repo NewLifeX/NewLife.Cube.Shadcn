@@ -1,7 +1,7 @@
 // 列表字段级链接（SPA-63r 行内入口）
 import { describe, expect, it } from 'vitest';
 import type { FieldMapping } from '@newlifex/cube';
-import { fieldHref, fieldLinkText } from '@/components/items/CellValue';
+import { fieldHref, fieldLinkText, linkTemplateHasValue } from '@/components/items/CellValue';
 
 function mapping(field: Record<string, unknown>): FieldMapping {
   return { widget: 'text', field: { name: String(field.name ?? 'F'), ...field } } as unknown as FieldMapping;
@@ -28,5 +28,13 @@ describe('字段级链接（虚拟列）', () => {
     const view = mapping({ name: 'Trace', displayName: '追踪', url: 'https://x/{TraceId}', text: '查看 {Id}' });
     expect(fieldLinkText(view, { Id: 3, TraceId: 'abc' })).toBe('查看 3');
     expect(fieldHref(view, { Id: 3, TraceId: 'abc' })).toBe('https://x/abc');
+  });
+
+  it('占位字段为空时不生成链接，空 TraceId 不再拼出坏地址', () => {
+    const trace = mapping({ name: 'TraceId', displayName: '追踪', url: 'https://x/trace?id={TraceId}', text: '追踪' });
+    expect(fieldHref(trace, { TraceId: '' })).toBeUndefined();
+    expect(fieldHref(trace, {})).toBeUndefined();
+    expect(fieldHref(trace, { TraceId: 'abc' })).toBe('https://x/trace?id=abc');
+    expect(linkTemplateHasValue('/Admin/TenantUser/Manage?tenantId=1', {})).toBe(true);
   });
 });

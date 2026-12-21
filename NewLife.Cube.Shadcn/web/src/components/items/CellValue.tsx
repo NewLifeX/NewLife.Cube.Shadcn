@@ -99,8 +99,20 @@ export function preferredValue(mapping: FieldMapping, row: Record<string, unknow
  */
 export function fieldHref(mapping: FieldMapping, row: Record<string, unknown>): string | undefined {
   const url = mapping.field.url;
-  if (!url) return undefined;
+  if (!url || !linkTemplateHasValue(url, row)) return undefined;
   return expandTemplate(url, row);
+}
+
+/**
+ * 链接 URL 模板中的 `{字段}` 是否都有行值。
+ * 没有占位符视为有效；空 TraceId 等缺值模板不再拼出坏链接。
+ */
+export function linkTemplateHasValue(template: string | undefined, row: Record<string, unknown>): boolean {
+  if (!template) return false;
+  return Array.from(template.matchAll(/\{(\w+)\}/g), (match) => match[1] ?? '').every((key) => {
+    const value = getFieldValue(row, key);
+    return value !== undefined && value !== null && value !== '';
+  });
 }
 
 /**
@@ -173,6 +185,7 @@ function FileCell({ value }: { value: unknown }) {
 }
 
 function LinkCell({ control, value, row, label }: { control: ListControl; value: unknown; row: Record<string, unknown>; label?: string }) {
+  if (!linkTemplateHasValue(control.url, row)) return <span className="text-muted-foreground">-</span>;
   const href = resolveUrl(control.url ?? '', row);
   // 虚拟列没有行值也没有 text 时回退列名，避免整列只剩「-」而失去可点击入口
   const text = control.linkText ? expandTemplate(control.linkText, row) : value === null || value === undefined || value === '' ? label : value;
